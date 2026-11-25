@@ -1,19 +1,9 @@
 import React, { useRef, useEffect, useState } from 'react';
-import {
-  Camera,
-  CameraOff,
-  Eye,
-  Activity,
-  CheckCircle2,
-  ChevronDown,
-  ChevronUp,
-  AlertCircle
-} from 'lucide-react';
+import { Camera, ChevronDown, ChevronUp, AlertCircle } from 'lucide-react';
 import { inBrowserVision } from '../services/InBrowserVisionService';
 import { GazeZone, HeadPose, InBrowserVisionDiagnostics } from '../types/gaze';
 import { ProxyTarget } from '../types/threats';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 
 interface DriverCameraPIPProps {
   currentGaze: GazeZone;
@@ -38,7 +28,6 @@ export const DriverCameraPIP: React.FC<DriverCameraPIPProps> = ({
   const [isExpanded, setIsExpanded] = useState(true);
   const [diagnostics, setDiagnostics] = useState<InBrowserVisionDiagnostics | null>(null);
 
-  // Sync camera state if started/stopped by StudyOrchestrator & bind stream when expanded
   useEffect(() => {
     const running = inBrowserVision.getIsRunning();
     setIsCameraActive(running);
@@ -55,7 +44,6 @@ export const DriverCameraPIP: React.FC<DriverCameraPIPProps> = ({
     return () => unsub();
   }, [isExpanded, isCameraActive]);
 
-  // Draw landmarks overlay
   useEffect(() => {
     let animId: number;
     const renderOverlay = () => {
@@ -94,7 +82,7 @@ export const DriverCameraPIP: React.FC<DriverCameraPIPProps> = ({
         setIsCameraActive(true);
         onCameraActiveChange(true);
       } else {
-        setErrorMessage('Failed to access webcam or load MediaPipe model.');
+        setErrorMessage('Webcam unavailable or permission denied.');
         setIsCameraActive(false);
         onCameraActiveChange(false);
       }
@@ -104,42 +92,46 @@ export const DriverCameraPIP: React.FC<DriverCameraPIPProps> = ({
   const isTargetMatched = Boolean(activeThreatTarget && currentGaze === activeThreatTarget);
 
   return (
-    <div className="flex flex-col gap-3 rounded-[10px] border border-border bg-card p-4">
+    <div className="space-y-3 p-4">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <Eye
-            size={14}
-            strokeWidth={1.75}
-            className={isCameraActive ? 'text-[#34d399]' : 'text-muted-foreground'}
-          />
-          <span className="font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
-            Driver Monitoring
+          <span className="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-tertiary">
+            Optical Gaze
           </span>
           {isCameraActive && (
-            <Badge
-              variant="outline"
-              className="border-[#34d399]/35 bg-[#34d399]/10 font-mono text-[10px] text-[#34d399]"
-            >
-              LIVE
-            </Badge>
+            <span className="inline-flex items-center gap-1 font-mono text-[10px] text-success">
+              <span className="size-1.5 rounded-full bg-success" />
+              Live
+            </span>
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={() => setIsExpanded(!isExpanded)}
-          className="cursor-pointer rounded p-1 text-muted-foreground hover:text-foreground"
-          title={isExpanded ? 'Collapse' : 'Expand'}
-        >
-          {isExpanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
-        </button>
+        <div className="flex items-center gap-2">
+          {isCameraActive && (
+            <button
+              type="button"
+              onClick={handleToggleCamera}
+              className="cursor-pointer font-mono text-[10px] text-muted-foreground hover:text-danger"
+            >
+              Stop
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setIsExpanded(!isExpanded)}
+            className="cursor-pointer rounded p-0.5 text-muted-foreground hover:text-foreground"
+            title={isExpanded ? 'Collapse' : 'Expand'}
+          >
+            {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+          </button>
+        </div>
       </div>
 
       {isExpanded && (
         <>
           <div
-            className={`relative aspect-[4/3] w-full overflow-hidden rounded-lg border bg-background transition-colors ${
-              isTargetMatched ? 'border-[#34d399]/60' : 'border-border'
+            className={`relative aspect-[4/3] w-full overflow-hidden rounded-md border bg-background transition-colors ${
+              isTargetMatched ? 'border-success/60' : 'border-border'
             }`}
           >
             <video
@@ -159,61 +151,53 @@ export const DriverCameraPIP: React.FC<DriverCameraPIPProps> = ({
             />
 
             {!isCameraActive && (
-              <div className="flex h-full flex-col items-center justify-center gap-2 p-4 text-center text-muted-foreground">
-                <Camera size={24} strokeWidth={1.5} className="opacity-50" />
-                <span className="text-xs">Enable webcam for live head pose & iris gaze tracking.</span>
-                <span className="font-mono text-[10px] text-[#71717a]">
-                  100% local MediaPipe WebAssembly
-                </span>
+              <div className="flex h-full flex-col items-center justify-center gap-2.5 p-4 text-center">
+                <Camera size={18} strokeWidth={1.5} className="text-tertiary" />
+                <p className="max-w-[190px] text-[11.5px] leading-relaxed text-muted-foreground">
+                  Local MediaPipe head pose &amp; iris gaze tracking
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  disabled={isLoading}
+                  onClick={handleToggleCamera}
+                  className="h-7 px-3 text-[11px]"
+                >
+                  {isLoading ? 'Starting...' : 'Enable Camera'}
+                </Button>
               </div>
             )}
 
             {isCameraActive && isSilenced && isTargetMatched && (
-              <div className="absolute right-2 bottom-2 left-2 flex items-center justify-center gap-1.5 rounded bg-[#34d399]/90 px-2 py-1 font-mono text-[10px] font-semibold text-[#09090b]">
-                <CheckCircle2 size={12} />
+              <div className="absolute right-2 bottom-2 left-2 rounded bg-success/90 px-2 py-0.5 text-center font-mono text-[10px] font-semibold text-primary-foreground">
                 CLOSED-LOOP MUTED
               </div>
             )}
 
             {isCameraActive && diagnostics && (
-              <div className="absolute top-2 left-2 flex gap-2 rounded bg-black/75 px-2 py-0.5 font-mono text-[10px] tabular-nums text-[#38bdf8]">
-                <span>{diagnostics.fps} FPS</span>
-                <span>{diagnostics.latencyMs} ms</span>
+              <div className="absolute top-2 left-2 rounded bg-black/75 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-foreground">
+                {diagnostics.fps} FPS · {diagnostics.latencyMs}ms
               </div>
             )}
           </div>
 
           {errorMessage && (
-            <div className="flex items-center gap-1.5 rounded-md border border-[#f87171]/30 bg-[#f87171]/10 px-2.5 py-1.5 text-xs text-[#f87171]">
-              <AlertCircle size={13} className="shrink-0" />
+            <div className="flex items-center gap-1.5 text-[11px] text-danger">
+              <AlertCircle size={12} className="shrink-0" />
               <span>{errorMessage}</span>
             </div>
           )}
 
           {isCameraActive && (
-            <div className="space-y-2 rounded-lg border border-border bg-popover/60 p-2.5">
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-muted-foreground">Confirmed Gaze</span>
-                <span
-                  className={`font-mono font-semibold ${
-                    currentGaze === 'CENTER'
-                      ? 'text-[#38bdf8]'
-                      : isTargetMatched
-                        ? 'text-[#34d399]'
-                        : 'text-[#fbbf24]'
-                  }`}
-                >
-                  {currentGaze}
-                </span>
-              </div>
-
+            <div className="space-y-2">
               {diagnostics && (
                 <div className="space-y-1">
                   <div className="flex justify-between font-mono text-[10px] text-muted-foreground">
                     <span>Dwell (300 ms)</span>
                     <span className="tabular-nums">{Math.round(diagnostics.dwellProgress * 100)}%</span>
                   </div>
-                  <div className="h-1 overflow-hidden rounded-full bg-white/[0.08]">
+                  <div className="h-px overflow-hidden bg-border">
                     <div
                       className="h-full transition-all duration-75"
                       style={{
@@ -225,22 +209,22 @@ export const DriverCameraPIP: React.FC<DriverCameraPIPProps> = ({
                 </div>
               )}
 
-              <div className="grid grid-cols-3 gap-1.5 pt-1 font-mono text-[10px] tabular-nums">
-                <div className="rounded border border-border bg-background py-1 text-center">
-                  <span className="block text-[9px] text-[#71717a]">YAW</span>
-                  <span className={Math.abs(headPose.yaw) >= 14 ? 'text-[#fbbf24]' : 'text-foreground'}>
+              <div className="grid grid-cols-3 divide-x divide-border rounded-md border border-border bg-background/40 font-mono text-[10.5px] tabular-nums">
+                <div className="py-1.5 text-center">
+                  <span className="block text-[9px] text-tertiary">YAW</span>
+                  <span className={Math.abs(headPose.yaw) >= 14 ? 'text-warning' : 'text-foreground'}>
                     {headPose.yaw}°
                   </span>
                 </div>
-                <div className="rounded border border-border bg-background py-1 text-center">
-                  <span className="block text-[9px] text-[#71717a]">PITCH</span>
-                  <span className={headPose.pitch >= 10 ? 'text-[#fbbf24]' : 'text-foreground'}>
+                <div className="py-1.5 text-center">
+                  <span className="block text-[9px] text-tertiary">PITCH</span>
+                  <span className={headPose.pitch >= 10 ? 'text-warning' : 'text-foreground'}>
                     {headPose.pitch}°
                   </span>
                 </div>
-                <div className="rounded border border-border bg-background py-1 text-center">
-                  <span className="block text-[9px] text-[#71717a]">IRIS</span>
-                  <span className="text-[#34d399]">
+                <div className="py-1.5 text-center">
+                  <span className="block text-[9px] text-tertiary">IRIS</span>
+                  <span className="text-foreground">
                     {diagnostics?.irisRatio !== null && diagnostics?.irisRatio !== undefined
                       ? diagnostics.irisRatio.toFixed(2)
                       : '--'}
@@ -249,32 +233,6 @@ export const DriverCameraPIP: React.FC<DriverCameraPIPProps> = ({
               </div>
             </div>
           )}
-
-          <Button
-            type="button"
-            variant={isCameraActive ? 'destructive' : 'outline'}
-            size="sm"
-            onClick={handleToggleCamera}
-            disabled={isLoading}
-            className="h-8 w-full text-xs"
-          >
-            {isLoading ? (
-              <>
-                <Activity size={13} className="animate-spin" />
-                Initializing MediaPipe...
-              </>
-            ) : isCameraActive ? (
-              <>
-                <CameraOff size={13} />
-                Stop Webcam Tracker
-              </>
-            ) : (
-              <>
-                <Camera size={13} />
-                Enable In-Browser Camera
-              </>
-            )}
-          </Button>
         </>
       )}
     </div>

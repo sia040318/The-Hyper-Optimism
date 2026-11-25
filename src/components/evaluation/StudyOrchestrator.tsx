@@ -23,12 +23,14 @@ import {
   StudySessionBundle,
   StudySurveyRecord,
   StudyTrialRecord,
+  generateSessionId,
   isValidParticipantId,
   loadLocalSession,
   normalizeParticipantId,
   saveSessionLocally,
   suggestNextParticipantId,
-  syncBlockToCloud
+  syncBlockToCloud,
+  syncFullSessionToCloud
 } from '../../services/StudyTelemetryService';
 import { ProgressiveSurveyModal } from './ProgressiveSurveyModal';
 import { StudyCalibrationStep } from './StudyCalibrationStep';
@@ -50,8 +52,7 @@ import {
   ArrowRight,
   ArrowUp,
   LogOut,
-  Play,
-  ShieldCheck
+  Play
 } from 'lucide-react';
 
 export type StudyVisualMode = 'OFF' | 'PART1_BLIND_AUDIO' | 'PART2_MIRROR_HAZARD';
@@ -98,6 +99,38 @@ function getMirrorKeyGaze(key: string): GazeZone | null {
   return null;
 }
 
+const StudyStepRibbon: React.FC<{ activeStep: 1 | 2 | 3 }> = ({ activeStep }) => {
+  const steps = [
+    { num: 1, label: 'Calibration' },
+    { num: 2, label: 'Part 1: Localization' },
+    { num: 3, label: 'Part 2: Mirror Check' }
+  ];
+  return (
+    <div className="flex items-center gap-2 border-b border-border pb-3 font-mono text-[10px] uppercase tracking-[0.06em]">
+      {steps.map((s, idx) => {
+        const done = s.num < activeStep;
+        const current = s.num === activeStep;
+        return (
+          <React.Fragment key={s.num}>
+            <span
+              className={
+                current
+                  ? 'font-semibold text-brand'
+                  : done
+                    ? 'text-success'
+                    : 'text-tertiary'
+              }
+            >
+              {s.num}. {s.label}
+            </span>
+            {idx < steps.length - 1 && <span className="text-tertiary">/</span>}
+          </React.Fragment>
+        );
+      })}
+    </div>
+  );
+};
+
 export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
   isOpen,
   onClose,
@@ -113,11 +146,13 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
   onStudyVisualModeChange
 }) => {
   // Participant & Passcode State
-  const [participantId, setParticipantId] = useState(() =>
-    initialParticipantId && isValidParticipantId(initialParticipantId)
-      ? initialParticipantId
-      : suggestNextParticipantId()
-  );
+  const [participantId, setParticipantId] = useState(() => {
+    if (initialParticipantId) {
+      const normalized = normalizeParticipantId(initialParticipantId);
+      if (isValidParticipantId(normalized)) return normalized;
+    }
+    return suggestNextParticipantId();
+  });
   const [studyPasscode, setStudyPasscode] = useState(
     initialPasscode || STUDY_PARAMETERS.defaultStudyPasscode
   );
@@ -129,9 +164,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
   const [rightEarTested, setRightEarTested] = useState(false);
   const [stereoOverride, setStereoOverride] = useState(false);
 
-  const [trackingMode, setTrackingMode] = useState<'WEBCAM' | 'SIMULATION'>(() =>
-    inBrowserVision.getIsRunning() ? 'WEBCAM' : 'WEBCAM'
-  );
+  const [trackingMode, setTrackingMode] = useState<'WEBCAM' | 'SIMULATION'>('WEBCAM');
   const [isWebcamRunning, setIsWebcamRunning] = useState(() => inBrowserVision.getIsRunning());
   const [webcamLoading, setWebcamLoading] = useState(false);
   const [webcamLabel, setWebcamLabel] = useState('In-Browser Webcam (MediaPipe)');
@@ -140,7 +173,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
   const [faceDetectedNow, setFaceDetectedNow] = useState(false);
   const [isCalibrated, setIsCalibrated] = useState(() => inBrowserVision.getCalibrationState().isCalibrated);
 
-  // Instant Readiness Check State (no forced 10s wait)
+  // Instant Readiness Check State
   const [practiceKeyDone, setPracticeKeyDone] = useState(false);
   const [practiceGazeDone, setPracticeGazeDone] = useState(false);
   const [practiceSkipped, setPracticeSkipped] = useState(false);
@@ -184,7 +217,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
   const pipVideoRef = useRef<HTMLVideoElement | null>(null);
   const pipCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  // Trial Timing & Cumulative CV Sampling Refs (fixes stale closures & overwriting metrics)
+  // Trial Timing & Cumulative CV Sampling Refs
   const timerIdsRef = useRef<number[]>([]);
   const trialOnsetPerfRef = useRef<number>(0);
   const trialOnsetWallMsRef = useRef<number>(Date.now());
@@ -215,6 +248,17 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
   const isWebcamRunningRef = useRef<boolean>(isWebcamRunning);
   const useSimFallbackRef = useRef<boolean>(trackingMode === 'SIMULATION');
 
+  const runPart2TrialRef = useRef<(plan: ScheduledBlockPlan, idx: number) => void>(() => {});
+  const finalizePart2TrialRef = useRef<
+    (
+      plan: ScheduledBlockPlan,
+      idx: number,
+      confirmedRtMs: number | null,
+      alarmDurationMs: number,
+      respondedZone: ProxyTarget | 'TIMEOUT'
+    ) => void
+  >(() => {});
+
   useEffect(() => { currentGazeRef.current = currentGaze; }, [currentGaze]);
   useEffect(() => { activePlanRef.current = activePlan; }, [activePlan]);
   useEffect(() => { currentTrialIdxRef.current = currentTrialIdx; }, [currentTrialIdx]);
@@ -228,22 +272,24 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
   useEffect(() => { isWebcamRunningRef.current = isWebcamRunning; }, [isWebcamRunning]);
   useEffect(() => { useSimFallbackRef.current = trackingMode === 'SIMULATION'; }, [trackingMode]);
 
+  const normalizedPid = useMemo(() => normalizeParticipantId(participantId), [participantId]);
   const stereoConfirmed = (leftEarTested && rightEarTested) || stereoOverride;
   const useSimFallback = trackingMode === 'SIMULATION';
   const isRunningOnHighway = phase === 'PART1_RUNNING' || phase === 'PART2_RUNNING';
+  const isHighwayCanvasInteractive = isRunningOnHighway && !surveyModalOpen && !isExitConfirmOpen;
 
   // Keep orders updated when participantId changes in Step 0
   useEffect(() => {
-    setPart1Order(getPart1ConditionOrder(participantId));
-    setPart2Order(getPart2ConditionOrder(participantId));
-  }, [participantId]);
+    const idForOrder = isValidParticipantId(normalizedPid) ? normalizedPid : participantId;
+    setPart1Order(getPart1ConditionOrder(idForOrder));
+    setPart2Order(getPart2ConditionOrder(idForOrder));
+  }, [normalizedPid, participantId]);
 
   const existingLocalSession = useMemo(() => {
-    const clean = participantId.trim().toUpperCase();
-    if (!isValidParticipantId(clean) || clean === 'P_00') return null;
-    if (sessionBundle && sessionBundle.participant_id === clean) return null;
-    return loadLocalSession(clean);
-  }, [participantId, sessionBundle]);
+    if (!isValidParticipantId(normalizedPid) || normalizedPid === 'P_00') return null;
+    if (sessionBundle && sessionBundle.participant_id === normalizedPid) return null;
+    return loadLocalSession(normalizedPid);
+  }, [normalizedPid, sessionBundle]);
 
   const clearAllTimers = useCallback(() => {
     timerIdsRef.current.forEach((id) => {
@@ -261,14 +307,19 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
 
   // Re-attach existing MediaStream to active <video> node whenever phase or webcam state changes
   useEffect(() => {
-    if (!isOpen || !isWebcamRunning) return;
-    const targetVideo = phase === 'STEP0_GATE' ? step0VideoRef.current : isRunningOnHighway ? pipVideoRef.current : null;
+    if (!isOpen || !isWebcamRunning || surveyModalOpen) return;
+    const targetVideo =
+      phase === 'STEP0_GATE'
+        ? step0VideoRef.current
+        : isRunningOnHighway
+          ? pipVideoRef.current
+          : null;
     if (targetVideo) {
       inBrowserVision.attachVideoElement(targetVideo);
     }
-  }, [isOpen, isWebcamRunning, phase, isRunningOnHighway, trackingMode]);
+  }, [isOpen, isWebcamRunning, phase, isRunningOnHighway, trackingMode, surveyModalOpen]);
 
-  // Ambient engine audio ONLY during active driving trials (never loud drone during Step 0 / surveys!)
+  // Ambient engine audio ONLY during active driving trials
   useEffect(() => {
     if (!isOpen) return;
     const activeDriving = isRunningOnHighway && !surveyModalOpen && !isExitConfirmOpen;
@@ -302,7 +353,6 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
         setVisionDiag(msg.diagnostics);
       }
 
-      // Accumulate CV metrics during active trials
       if (
         (phaseRef.current === 'PART1_RUNNING' || phaseRef.current === 'PART2_RUNNING') &&
         trialSubStateRef.current === 'AWAITING_RESPONSE'
@@ -395,7 +445,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
     audioEngine.ensureReadyWithoutAmbient().then(() => audioEngine.playAcknowledgeEarcon());
   };
 
-  // Step 0 Readiness Check Listeners (no forced 10s timer)
+  // Step 0 Readiness Check Listeners
   useEffect(() => {
     if (!isOpen || phase !== 'STEP0_GATE') return;
     if (
@@ -433,7 +483,6 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
       gameWindowRef.current?.clearStudyHazards(false);
 
       const orderList = plan.part === 1 ? part1OrderRef.current : part2OrderRef.current;
-      // Use plan.conditionOrder (1-based) to avoid any stale state index closure bug!
       const completedForPart = orderList.slice(0, plan.conditionOrder);
 
       setSurveyPart(plan.part);
@@ -476,6 +525,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
 
     const initialBundle: StudySessionBundle = {
       participant_id: cleanPid,
+      session_id: generateSessionId(),
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
       hardware_info: hardwareInfo,
@@ -484,6 +534,8 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
       part1_completed: false,
       part2_completed: false,
       completed_blocks: [],
+      synced_blocks: [],
+      notes: {},
       trials: [],
       surveys: [],
       sync_status: 'PENDING'
@@ -498,6 +550,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
     part2BlockIdxRef.current = 0;
     setInitialScoresMap({ 1: {}, 2: {} });
     setCurrentScoresMap({ 1: {}, 2: {} });
+    setSyncError(null);
 
     onStudyVisualModeChange('PART1_BLIND_AUDIO');
     gameWindowRef.current?.setStudyAutopilotMode(true, true);
@@ -511,7 +564,10 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
     onAudioActiveChange(true);
     audioEngine.stopStudyTrialAlert();
 
-    const bundle = existingLocalSession;
+    const bundle: StudySessionBundle = {
+      ...existingLocalSession,
+      session_id: existingLocalSession.session_id || generateSessionId()
+    };
     const p1Ord = bundle.part1_condition_order?.length
       ? bundle.part1_condition_order
       : getPart1ConditionOrder(bundle.participant_id);
@@ -519,12 +575,12 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
       ? bundle.part2_condition_order
       : getPart2ConditionOrder(bundle.participant_id);
 
+    setParticipantId(bundle.participant_id);
     setPart1Order(p1Ord);
     setPart2Order(p2Ord);
     part1OrderRef.current = p1Ord;
     part2OrderRef.current = p2Ord;
 
-    // Hydrate survey maps
     const initMap: Record<StudyPartNumber, Record<string, Record<string, number>>> = { 1: {}, 2: {} };
     const currMap: Record<StudyPartNumber, Record<string, Record<string, number>>> = { 1: {}, 2: {} };
     (bundle.surveys || []).forEach((s) => {
@@ -607,13 +663,14 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
         }, STUDY_PARAMETERS.part1ResponseTimeoutMs);
       }, trial.interTrialDelayMs);
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [audioEngine, clearAllTimers, finishBlockAndOpenSurvey, scheduleTimeout]
   );
 
   const startPart1Block = (blockIndex: number) => {
     const cond = part1Order[blockIndex];
     const plan = generateBlockSchedule(
-      sessionBundleRef.current?.participant_id || participantId,
+      sessionBundleRef.current?.participant_id || normalizedPid,
       1,
       cond,
       blockIndex + 1
@@ -731,7 +788,14 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
 
   // Keyboard listener for Part 1 directional response
   useEffect(() => {
-    if (phase !== 'PART1_RUNNING' || trialSubState !== 'AWAITING_RESPONSE' || isExitConfirmOpen) return;
+    if (
+      phase !== 'PART1_RUNNING' ||
+      trialSubState !== 'AWAITING_RESPONSE' ||
+      surveyModalOpen ||
+      isExitConfirmOpen
+    ) {
+      return;
+    }
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).tagName === 'INPUT') return;
       const resp = getDirectionFromKey(e.key);
@@ -742,7 +806,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [phase, trialSubState, isExitConfirmOpen, completePart1Trial]);
+  }, [phase, trialSubState, surveyModalOpen, isExitConfirmOpen, completePart1Trial]);
 
   // --- PART 2 EXECUTION (PERSISTENT ALARM FATIGUE VS GAZE-CONTINGENT 3D) ---
   const triggerPart2Onset = useCallback(
@@ -773,7 +837,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
 
       if (plan.condition === 'TRADITIONAL_PERSISTENT') {
         scheduleTimeout(() => {
-          finalizePart2Trial(
+          finalizePart2TrialRef.current(
             plan,
             idx,
             part2ConfirmedRtRef.current,
@@ -785,7 +849,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
         scheduleTimeout(() => {
           if (!trialResolvedRef.current) {
             const elapsed = Math.round(performance.now() - trialOnsetPerfRef.current);
-            finalizePart2Trial(plan, idx, null, elapsed, 'TIMEOUT');
+            finalizePart2TrialRef.current(plan, idx, null, elapsed, 'TIMEOUT');
           }
         }, 8000);
       }
@@ -878,12 +942,13 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
       onSimulateGaze('CENTER', true);
 
       scheduleTimeout(() => {
-        runPart2Trial(plan, idx + 1);
+        runPart2TrialRef.current(plan, idx + 1);
       }, 650);
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [audioEngine, clearAllTimers, gameWindowRef, onSimulateGaze, scheduleTimeout]
   );
+
+  finalizePart2TrialRef.current = finalizePart2Trial;
 
   const runPart2Trial = useCallback(
     (plan: ScheduledBlockPlan, idx: number) => {
@@ -915,7 +980,6 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
 
       scheduleTimeout(() => {
         if (phaseRef.current !== 'PART2_RUNNING') return;
-        // Eyes-on-road gate: wait until participant returns gaze to CENTER before onset
         if (
           isWebcamRunningRef.current &&
           !useSimFallbackRef.current &&
@@ -932,6 +996,8 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
     [audioEngine, clearAllTimers, finishBlockAndOpenSurvey, gameWindowRef, onSimulateGaze, scheduleTimeout, triggerPart2Onset]
   );
 
+  runPart2TrialRef.current = runPart2Trial;
+
   // Resume Part 2 onset as soon as gaze returns to CENTER
   useEffect(() => {
     if (phase === 'PART2_RUNNING' && trialSubState === 'WAITING_FOR_CENTER' && currentGaze === 'CENTER') {
@@ -945,7 +1011,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
   const startPart2Block = (blockIndex: number) => {
     const cond = part2Order[blockIndex];
     const plan = generateBlockSchedule(
-      sessionBundleRef.current?.participant_id || participantId,
+      sessionBundleRef.current?.participant_id || normalizedPid,
       2,
       cond,
       blockIndex + 1
@@ -958,7 +1024,6 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
 
     audioEngine.setStudyAudioMode(cond);
     onStudyVisualModeChange('PART2_MIRROR_HAZARD');
-    // Suppress visual directional spoilers in BOTH Part 1 & Part 2!
     gameWindowRef.current?.setStudyAutopilotMode(true, true);
     gameWindowRef.current?.clearStudyHazards(false);
     onSimulateGaze('CENTER', true);
@@ -970,7 +1035,14 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
 
   // Monitor mirror gaze during Part 2 AWAITING_RESPONSE
   useEffect(() => {
-    if (phase !== 'PART2_RUNNING' || trialSubState !== 'AWAITING_RESPONSE' || isExitConfirmOpen) return;
+    if (
+      phase !== 'PART2_RUNNING' ||
+      trialSubState !== 'AWAITING_RESPONSE' ||
+      surveyModalOpen ||
+      isExitConfirmOpen
+    ) {
+      return;
+    }
     const plan = activePlanRef.current;
     if (!plan || trialResolvedRef.current) return;
     const trial = plan.trials[currentTrialIdxRef.current];
@@ -992,11 +1064,16 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
           gameWindowRef.current?.clearStudyHazards(true);
 
           if (plan.condition === 'GAZE_CONTINGENT_3D') {
-            // Clear the 8000ms safety timeout BEFORE scheduling the 420ms earcon beat (prevents timeout race!)
             clearAllTimers();
             setStatusBanner(`Gaze verified in ${elapsedMs} ms • Alert silenced`);
             scheduleTimeout(() => {
-              finalizePart2Trial(plan, currentTrialIdxRef.current, elapsedMs, elapsedMs, trial.targetZone);
+              finalizePart2TrialRef.current(
+                plan,
+                currentTrialIdxRef.current,
+                elapsedMs,
+                elapsedMs,
+                trial.targetZone
+              );
             }, 420);
           } else {
             setStatusBanner(
@@ -1008,11 +1085,18 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
         trialWrongAttemptsRef.current += 1;
       }
     }
-  }, [phase, trialSubState, isExitConfirmOpen, currentGaze, clearAllTimers, finalizePart2Trial, gameWindowRef, scheduleTimeout]);
+  }, [phase, trialSubState, surveyModalOpen, isExitConfirmOpen, currentGaze, clearAllTimers, gameWindowRef, scheduleTimeout]);
 
   // Allow keyboard 1/3/4 or mirror clicks when simulation mode or fallback timeout triggers
   useEffect(() => {
-    if (phase !== 'PART2_RUNNING' || trialSubState !== 'AWAITING_RESPONSE' || isExitConfirmOpen) return;
+    if (
+      phase !== 'PART2_RUNNING' ||
+      trialSubState !== 'AWAITING_RESPONSE' ||
+      surveyModalOpen ||
+      isExitConfirmOpen
+    ) {
+      return;
+    }
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).tagName === 'INPUT') return;
       if (!useSimFallback && !showGazeFallbackPrompt && isWebcamRunning) return;
@@ -1024,10 +1108,13 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [phase, trialSubState, isExitConfirmOpen, useSimFallback, showGazeFallbackPrompt, isWebcamRunning, onSimulateGaze]);
+  }, [phase, trialSubState, surveyModalOpen, isExitConfirmOpen, useSimFallback, showGazeFallbackPrompt, isWebcamRunning, onSimulateGaze]);
 
   // --- SURVEY SUBMIT WITH NON-BLOCKING BACKGROUND AWS SYNC ---
-  const handleSurveySubmit = (updatedScoresByCond: Record<string, Record<string, number>>) => {
+  const handleSurveySubmit = (
+    updatedScoresByCond: Record<string, Record<string, number>>,
+    blockComment?: string
+  ) => {
     const part = surveyPart;
     const applicableQs = SURVEY_QUESTIONS.filter((q) => q.applicableParts.includes(part));
     const latestCond = surveyCompletedConds[surveyCompletedConds.length - 1];
@@ -1050,7 +1137,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
         const initScore = nextInitialForPart[cond]?.[q.id] ?? 5.0;
         const finalScore = nextCurrentForPart[cond]?.[q.id] ?? 5.0;
         updatedPartSurveys.push({
-          participant_id: sessionBundleRef.current?.participant_id || participantId,
+          participant_id: sessionBundleRef.current?.participant_id || normalizedPid,
           part,
           question_id: q.id,
           condition: cond,
@@ -1067,18 +1154,23 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
     const isPart2Last = part === 2 && part2BlockIdxRef.current >= orderList.length - 1;
 
     const prevBundle = sessionBundleRef.current;
-    if (prevBundle) {
+    if (prevBundle && latestCond) {
       const otherPartSurveys = prevBundle.surveys.filter((s) => s.part !== part);
       const blockTag = `PART${part}#${latestCond}`;
       const completedBlocks = prevBundle.completed_blocks.includes(blockTag)
         ? prevBundle.completed_blocks
         : [...prevBundle.completed_blocks, blockTag];
+      const nextNotes = { ...(prevBundle.notes || {}) };
+      if (blockComment && blockComment.trim()) {
+        nextNotes[blockTag] = blockComment.trim();
+      }
 
       const nextBundle: StudySessionBundle = {
         ...prevBundle,
         part1_completed: prevBundle.part1_completed || isPart1Last,
         part2_completed: prevBundle.part2_completed || isPart2Last,
         completed_blocks: completedBlocks,
+        notes: nextNotes,
         surveys: [...otherPartSurveys, ...updatedPartSurveys],
         updated_at: nowIso,
         sync_status: 'PENDING'
@@ -1088,18 +1180,36 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
       sessionBundleRef.current = nextBundle;
       saveSessionLocally(nextBundle);
 
-      // Fire cloud sync in background so UI never freezes waiting for retries
       setIsSyncing(true);
       syncBlockToCloud(nextBundle, part, latestCond, studyPasscode).then((res) => {
         setIsSyncing(false);
         if (res.ok) {
           setSyncError(null);
-          setSessionBundle((b) => (b ? { ...b, sync_status: 'SYNCED', s3_key: res.s3Key } : b));
+          setSessionBundle((b) => {
+            if (!b) return b;
+            const synced: StudySessionBundle = {
+              ...b,
+              sync_status: 'SYNCED',
+              last_sync_error: undefined,
+              last_synced_at: res.lastSyncedAt || new Date().toISOString(),
+              synced_blocks: res.syncedBlocks || b.synced_blocks,
+              s3_key: res.s3Key || b.s3_key
+            };
+            sessionBundleRef.current = synced;
+            return synced;
+          });
         } else {
           setSyncError(res.error || 'Cloud sync failed.');
-          setSessionBundle((b) =>
-            b ? { ...b, sync_status: 'LOCAL_FALLBACK', last_sync_error: res.error } : b
-          );
+          setSessionBundle((b) => {
+            if (!b) return b;
+            const fallback: StudySessionBundle = {
+              ...b,
+              sync_status: 'LOCAL_FALLBACK',
+              last_sync_error: res.error
+            };
+            sessionBundleRef.current = fallback;
+            return fallback;
+          });
         }
       });
     }
@@ -1144,7 +1254,6 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
     setIsExitConfirmOpen(false);
     const plan = activePlanRef.current;
     if (!plan) return;
-    // Discard incomplete trials from current interrupted block so dataset stays balanced
     setSessionBundle((prev) => {
       if (!prev) return prev;
       const cleaned: StudySessionBundle = {
@@ -1197,6 +1306,8 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
     activePlanRef.current = null;
     setPart1BlockIdx(0);
     setPart2BlockIdx(0);
+    part1BlockIdxRef.current = 0;
+    part2BlockIdxRef.current = 0;
     setInitialScoresMap({ 1: {}, 2: {} });
     setCurrentScoresMap({ 1: {}, 2: {} });
     setSyncError(null);
@@ -1212,23 +1323,35 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
   const handleRetrySync = async () => {
     if (!sessionBundleRef.current) return;
     setIsSyncing(true);
-    const lastBlock =
-      sessionBundleRef.current.completed_blocks[sessionBundleRef.current.completed_blocks.length - 1] ||
-      'PART2#GAZE_CONTINGENT_3D';
-    const [partStr, condStr] = lastBlock.split('#');
-    const pNum = partStr === 'PART1' ? 1 : 2;
-    const res = await syncBlockToCloud(
-      sessionBundleRef.current,
-      pNum,
-      (condStr as StudyConditionType) || 'GAZE_CONTINGENT_3D',
-      studyPasscode
-    );
+    const res = await syncFullSessionToCloud(sessionBundleRef.current, studyPasscode);
     setIsSyncing(false);
     if (res.ok) {
       setSyncError(null);
-      setSessionBundle((b) => (b ? { ...b, sync_status: 'SYNCED', s3_key: res.s3Key } : b));
+      setSessionBundle((b) => {
+        if (!b) return b;
+        const synced: StudySessionBundle = {
+          ...b,
+          sync_status: 'SYNCED',
+          last_sync_error: undefined,
+          last_synced_at: res.lastSyncedAt || new Date().toISOString(),
+          synced_blocks: res.syncedBlocks || b.synced_blocks,
+          s3_key: res.s3Key || b.s3_key
+        };
+        sessionBundleRef.current = synced;
+        return synced;
+      });
     } else {
       setSyncError(res.error || 'Cloud retry failed.');
+      setSessionBundle((b) => {
+        if (!b) return b;
+        const fallback: StudySessionBundle = {
+          ...b,
+          sync_status: 'LOCAL_FALLBACK',
+          last_sync_error: res.error
+        };
+        sessionBundleRef.current = fallback;
+        return fallback;
+      });
     }
   };
 
@@ -1256,7 +1379,12 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
           if (t.targetZone === 'FRONT_WINDSHIELD' && tIdx % 2 === 0) resp = 'REAR_MIRROR';
           if (t.targetZone === 'REAR_MIRROR' && tIdx % 2 === 1) resp = 'FRONT_WINDSHIELD';
         }
-        const rt = cond === 'SPATIAL_3D' ? 680 + tIdx * 35 : cond === 'STEREO_BASELINE' ? 990 + tIdx * 45 : 1320 + tIdx * 55;
+        const rt =
+          cond === 'SPATIAL_3D'
+            ? 680 + tIdx * 35
+            : cond === 'STEREO_BASELINE'
+              ? 990 + tIdx * 45
+              : 1320 + tIdx * 55;
         const isCorrect = resp === t.targetZone;
         trials.push({
           participant_id: pid,
@@ -1317,8 +1445,10 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
       completedBlocks.push(`PART2#${cond}`);
       plan.trials.forEach((t, tIdx) => {
         const rt = cond === 'GAZE_CONTINGENT_3D' ? 620 + tIdx * 30 : 810 + tIdx * 35;
-        const alarmDur = cond === 'TRADITIONAL_PERSISTENT' ? STUDY_PARAMETERS.traditionalAlarmMaxDurationMs : rt;
-        const wasted = cond === 'TRADITIONAL_PERSISTENT' ? Math.max(0, alarmDur - rt) : 0;
+        const alarmDur =
+          cond === 'TRADITIONAL_PERSISTENT' ? STUDY_PARAMETERS.traditionalAlarmMaxDurationMs : rt;
+        const wasted =
+          cond === 'TRADITIONAL_PERSISTENT' ? Math.max(0, alarmDur - rt) : 0;
         trials.push({
           participant_id: pid,
           session_seed: plan.sessionSeed,
@@ -1346,7 +1476,14 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
       });
 
       SURVEY_QUESTIONS.filter((q) => q.applicableParts.includes(2)).forEach((q) => {
-        const init = cond === 'GAZE_CONTINGENT_3D' ? (q.lowerIsBetter ? 1.5 : 9.0) : q.lowerIsBetter ? 8.0 : 4.5;
+        const init =
+          cond === 'GAZE_CONTINGENT_3D'
+            ? q.lowerIsBetter
+              ? 1.5
+              : 9.0
+            : q.lowerIsBetter
+              ? 8.0
+              : 4.5;
         surveys.push({
           participant_id: pid,
           part: 2,
@@ -1363,6 +1500,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
 
     const bundle: StudySessionBundle = {
       participant_id: pid,
+      session_id: generateSessionId(),
       created_at: nowIso,
       updated_at: nowIso,
       hardware_info: {
@@ -1378,6 +1516,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
       part1_completed: true,
       part2_completed: true,
       completed_blocks: completedBlocks,
+      synced_blocks: [],
       trials,
       surveys,
       sync_status: 'PENDING'
@@ -1392,14 +1531,35 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
     setIsSyncing(false);
     if (res.ok) {
       setSyncError(null);
-      setSessionBundle((b) => (b ? { ...b, sync_status: 'SYNCED', s3_key: res.s3Key } : b));
+      setSessionBundle((b) => {
+        if (!b) return b;
+        const synced: StudySessionBundle = {
+          ...b,
+          sync_status: 'SYNCED',
+          last_sync_error: undefined,
+          last_synced_at: res.lastSyncedAt || new Date().toISOString(),
+          synced_blocks: res.syncedBlocks || b.synced_blocks,
+          s3_key: res.s3Key || b.s3_key
+        };
+        sessionBundleRef.current = synced;
+        return synced;
+      });
     } else {
       setSyncError(res.error || 'Cloud sync failed.');
-      setSessionBundle((b) => (b ? { ...b, sync_status: 'LOCAL_FALLBACK', last_sync_error: res.error } : b));
+      setSessionBundle((b) => {
+        if (!b) return b;
+        const fallback: StudySessionBundle = {
+          ...b,
+          sync_status: 'LOCAL_FALLBACK',
+          last_sync_error: res.error
+        };
+        sessionBundleRef.current = fallback;
+        return fallback;
+      });
     }
   };
 
-  // Build blinded condition label map for surveys so participants remain naive to condition hypotheses
+  // Build blinded condition label map for surveys
   const blindedLabelsMap = useMemo(() => {
     const map: Record<string, string> = {};
     part1Order.forEach((cond, i) => {
@@ -1413,7 +1573,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
 
   if (!isOpen) return null;
 
-  const pidValid = isValidParticipantId(participantId);
+  const pidValid = isValidParticipantId(normalizedPid);
   const readinessOk = (practiceKeyDone && practiceGazeDone) || practiceSkipped;
   const trackingReady = trackingMode === 'SIMULATION' || isWebcamRunning;
   const canBeginStudy = pidValid && stereoConfirmed && trackingReady && readinessOk;
@@ -1422,7 +1582,9 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
   return (
     <div
       className={`fixed inset-0 z-[10000] flex flex-col p-4 sm:p-6 ${
-        isRunningOnHighway ? 'pointer-events-none bg-transparent' : 'bg-[#09090b]/90 backdrop-blur-md'
+        isHighwayCanvasInteractive
+          ? 'pointer-events-none bg-transparent'
+          : 'pointer-events-auto bg-background/90 backdrop-blur-md'
       }`}
     >
       {/* STEP 0: HARDWARE & CALIBRATION GATE */}
@@ -1455,6 +1617,12 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
             setTrackingMode(mode);
             if (mode === 'SIMULATION') {
               setWebcamError(null);
+              if (inBrowserVision.getIsRunning()) {
+                inBrowserVision.stop();
+              }
+              setIsWebcamRunning(false);
+              setFaceDetectedNow(false);
+              setVisionDiag(null);
             }
           }}
           isWebcamRunning={isWebcamRunning}
@@ -1505,8 +1673,10 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
 
             return (
               <>
+                <StudyStepRibbon activeStep={isPart1 ? 2 : 3} />
+
                 <div>
-                  <div className="font-mono text-[11px] uppercase tracking-[0.08em] text-[#38bdf8]">
+                  <div className="font-mono text-[11px] uppercase tracking-[0.08em] text-brand">
                     {isPart1 ? 'Part 1 • Spatial Localization' : 'Part 2 • Mirror Verification'} • Block{' '}
                     {blockNum} of {totalBlocks}
                   </div>
@@ -1520,7 +1690,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
                   </p>
                 </div>
 
-                <div className="space-y-2 rounded-[10px] border border-border bg-[#09090b]/60 p-4 text-[13px] leading-relaxed text-muted-foreground">
+                <div className="space-y-2 rounded-[10px] border border-border bg-background/60 p-4 text-[13px] leading-relaxed text-muted-foreground">
                   {isPart1 ? (
                     <>
                       <div className="font-medium text-foreground">
@@ -1574,15 +1744,15 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
         </motion.div>
       )}
 
-      {/* ACTIVE HIGHWAY TRIAL HUD (Slim top bar above 13.5% Rear-View Mirror — zero overlap!) */}
-      {isRunningOnHighway && activePlan && (
+      {/* ACTIVE HIGHWAY TRIAL HUD (Hidden whenever survey modal is open) */}
+      {isRunningOnHighway && activePlan && !surveyModalOpen && (
         <div className="pointer-events-none fixed inset-0 flex flex-col justify-between px-4 pt-2.5 pb-4">
           {/* Compact Top Status Bar */}
-          <div className="pointer-events-auto mx-auto flex max-w-4xl items-center gap-3 rounded-lg border border-white/[0.10] bg-[#111114]/92 px-3.5 py-1.5 backdrop-blur-md">
+          <div className="pointer-events-auto mx-auto flex max-w-4xl items-center gap-3 rounded-lg border border-border-strong bg-card/92 px-3.5 py-1.5 backdrop-blur-md">
             <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums text-muted-foreground">
               <span className="font-semibold text-foreground">{activePlan.participantId}</span>
               <span className="opacity-30">|</span>
-              <span className="text-[#38bdf8]">
+              <span className="text-brand">
                 {getBlindedConditionLabel(activePlan.part, activePlan.conditionOrder)}
               </span>
               <span className="opacity-30">|</span>
@@ -1591,14 +1761,14 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
               </span>
             </div>
 
-            <div className="hidden h-3.5 w-px bg-white/[0.08] sm:block" />
+            <div className="hidden h-3.5 w-px bg-border sm:block" />
 
             <div
               className={`text-xs font-medium ${
                 trialSubState === 'AWAITING_RESPONSE' || trialSubState === 'WAITING_FOR_CENTER'
-                  ? 'text-[#fbbf24]'
+                  ? 'text-warning'
                   : trialSubState === 'TRIAL_FEEDBACK'
-                    ? 'text-[#34d399]'
+                    ? 'text-success'
                     : 'text-foreground'
               }`}
             >
@@ -1616,11 +1786,11 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
             </Button>
           </div>
 
-          {/* Compact Highway Webcam PIP (Bottom Right, tucked cleanly above dock) */}
+          {/* Compact Highway Webcam PIP */}
           {isWebcamRunning && trackingMode === 'WEBCAM' && (
             <div
-              className={`pointer-events-none fixed right-4 bottom-20 w-[148px] overflow-hidden rounded-[10px] border bg-[#09090b] ${
-                faceDetectedNow ? 'border-[#34d399]/60' : 'border-[#fbbf24]/60'
+              className={`pointer-events-none fixed right-4 bottom-20 w-[148px] overflow-hidden rounded-[10px] border bg-background ${
+                faceDetectedNow ? 'border-success/60' : 'border-warning/60'
               }`}
             >
               <div className="relative aspect-[4/3] w-full">
@@ -1634,7 +1804,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
                 {visionDiag && (
                   <div
                     className={`absolute top-1 left-1 rounded bg-black/75 px-1.5 py-0.5 font-mono text-[9px] tabular-nums ${
-                      fpsOk ? 'text-[#34d399]' : 'text-[#fbbf24]'
+                      fpsOk ? 'text-success' : 'text-warning'
                     }`}
                   >
                     {visionDiag.fps} FPS • {currentGaze}
@@ -1646,7 +1816,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
 
           {/* Bottom Directional Response Dock (Part 1) */}
           {phase === 'PART1_RUNNING' && (
-            <div className="pointer-events-auto mx-auto flex flex-wrap items-center justify-center gap-2 rounded-[10px] border border-white/[0.10] bg-[#111114]/92 p-2 backdrop-blur-md">
+            <div className="pointer-events-auto mx-auto flex flex-wrap items-center justify-center gap-2 rounded-[10px] border border-border-strong bg-card/92 p-2 backdrop-blur-md">
               <Button
                 type="button"
                 variant="outline"
@@ -1688,7 +1858,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
 
           {/* Part 2 Mirror Fallback Controls */}
           {phase === 'PART2_RUNNING' && (useSimFallback || showGazeFallbackPrompt || !isWebcamRunning) && (
-            <div className="pointer-events-auto mx-auto flex flex-wrap items-center justify-center gap-2 rounded-[10px] border border-white/[0.10] bg-[#111114]/92 px-3 py-2 backdrop-blur-md">
+            <div className="pointer-events-auto mx-auto flex flex-wrap items-center justify-center gap-2 rounded-[10px] border border-border-strong bg-card/92 px-3 py-2 backdrop-blur-md">
               <span className="font-mono text-[11px] text-muted-foreground">
                 {showGazeFallbackPrompt ? 'Fallback:' : 'Mirror Check:'}
               </span>
@@ -1735,18 +1905,15 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
           transition={{ type: 'spring', stiffness: 420, damping: 36, mass: 0.8 }}
           className="mx-auto my-auto flex w-full max-w-xl flex-col gap-5 rounded-[14px] border border-border bg-card p-6 sm:p-8"
         >
-          <div className="flex items-center gap-3">
-            <div className="flex size-9 shrink-0 items-center justify-center rounded-md border border-[#34d399]/30 bg-[#34d399]/10">
-              <ShieldCheck size={18} strokeWidth={1.75} className="text-[#34d399]" />
+          <StudyStepRibbon activeStep={3} />
+
+          <div>
+            <div className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-success">
+              PART 01 COMPLETE
             </div>
-            <div>
-              <div className="font-mono text-[11px] uppercase tracking-[0.08em] text-[#34d399]">
-                Part 1 Complete
-              </div>
-              <h2 className="mt-0.5 font-heading text-xl font-semibold tracking-[-0.025em] text-foreground">
-                Ready for Part 2: Mirror Verification
-              </h2>
-            </div>
+            <h2 className="mt-1 font-heading text-2xl font-semibold tracking-[-0.03em] text-foreground">
+              Ready for Part 2: Mirror Verification
+            </h2>
           </div>
 
           <p className="text-sm leading-relaxed text-muted-foreground">
@@ -1811,7 +1978,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
               variant="outline"
               onClick={handleSaveCompletedAndExit}
             >
-              Save Completed & Exit
+              Save Completed &amp; Exit
             </Button>
             <Button
               type="button"

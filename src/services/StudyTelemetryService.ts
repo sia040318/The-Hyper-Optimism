@@ -57,6 +57,7 @@ export type SyncStatus = 'SYNCED' | 'PENDING' | 'LOCAL_FALLBACK';
 
 export interface StudySessionBundle {
   participant_id: string;
+  session_id?: string;
   created_at: string;
   updated_at: string;
   hardware_info: StudyHardwareInfo;
@@ -65,6 +66,9 @@ export interface StudySessionBundle {
   part1_completed: boolean;
   part2_completed: boolean;
   completed_blocks: string[];
+  synced_blocks?: string[];
+  last_synced_at?: string;
+  notes?: Record<string, string>;
   trials: StudyTrialRecord[];
   surveys: StudySurveyRecord[];
   sync_status: SyncStatus;
@@ -73,6 +77,13 @@ export interface StudySessionBundle {
 }
 
 const LOCAL_STORAGE_KEY = 'aura_hci_study_sessions_v1';
+
+export function generateSessionId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `sess_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+}
 
 export function isValidParticipantId(pid: string): boolean {
   return /^P_\d{2,3}$/.test(pid.trim());
@@ -153,6 +164,33 @@ export function saveSessionLocally(bundle: StudySessionBundle): void {
   }
 }
 
+/**
+ * Updates ONLY sync metadata on the freshest local session copy so background cloud requests
+ * never clobber trials or surveys recorded while the request was in flight.
+ */
+export function updateLocalSessionSyncState(
+  participantId: string,
+  patch: Partial<
+    Pick<
+      StudySessionBundle,
+      'sync_status' | 's3_key' | 'last_sync_error' | 'last_synced_at' | 'synced_blocks'
+    >
+  >
+): StudySessionBundle | null {
+  const existing = loadLocalSession(participantId);
+  if (!existing) return null;
+  const mergedSyncedBlocks = patch.synced_blocks
+    ? Array.from(new Set([...(existing.synced_blocks || []), ...patch.synced_blocks]))
+    : existing.synced_blocks;
+  const updated: StudySessionBundle = {
+    ...existing,
+    ...patch,
+    synced_blocks: mergedSyncedBlocks
+  };
+  saveSessionLocally(updated);
+  return updated;
+}
+
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -160,6 +198,8 @@ function delay(ms: number): Promise<void> {
 export interface CloudSyncResult {
   ok: boolean;
   s3Key?: string;
+  syncedBlocks?: string[];
+  lastSyncedAt?: string;
   error?: string;
 }
 
@@ -173,12 +213,21 @@ export async function syncBlockToCloud(
   blockCondition: StudyConditionType,
   studyPasscode: string
 ): Promise<CloudSyncResult> {
-  saveSessionLocally({ ...bundle, sync_status: 'PENDING' });
+  const blockKey = `PART${part}#${blockCondition}`;
+  if (loadLocalSession(bundle.participant_id)) {
+    updateLocalSessionSyncState(bundle.participant_id, {
+      sync_status: 'PENDING',
+      last_sync_error: undefined
+    });
+  }
 
   const baseUrl = STUDY_PARAMETERS.apiBaseUrl.replace(/\/+$/, '');
   if (!baseUrl) {
     const errMsg = 'Study API endpoint (VITE_STUDY_API_URL) is not configured in this build.';
-    saveSessionLocally({ ...bundle, sync_status: 'LOCAL_FALLBACK', last_sync_error: errMsg });
+    updateLocalSessionSyncState(bundle.participant_id, {
+      sync_status: 'LOCAL_FALLBACK',
+      last_sync_error: errMsg
+    });
     return { ok: false, error: errMsg };
   }
 
@@ -200,11 +249,21 @@ export async function syncBlockToCloud(
       ? Math.round(blockTrials.reduce((a, b) => a + b.wasted_alarm_ms, 0) / blockTrials.length)
       : 0;
 
+  const syncTimestamp = new Date().toISOString();
+  const nextSyncedBlocks = Array.from(new Set([...(bundle.synced_blocks || []), blockKey]));
+  const outboundBundle: StudySessionBundle = {
+    ...bundle,
+    sync_status: 'SYNCED',
+    last_sync_error: undefined,
+    last_synced_at: syncTimestamp,
+    synced_blocks: nextSyncedBlocks
+  };
+
   const payload = {
     participant_id: bundle.participant_id,
     part,
     condition: blockCondition,
-    block_key: `PART${part}#${blockCondition}`,
+    block_key: blockKey,
     summary: {
       total_trials: blockTrials.length,
       correct_trials: correctCount,
@@ -216,7 +275,7 @@ export async function syncBlockToCloud(
       cv_confidence_avg: bundle.hardware_info.cv_confidence_avg,
       survey_count: blockSurveys.length
     },
-    session_bundle: bundle
+    session_bundle: outboundBundle
   };
 
   let lastError = 'Unknown network error';
@@ -239,13 +298,19 @@ export async function syncBlockToCloud(
       }
 
       const data = (await resp.json()) as { ok?: boolean; s3_key?: string };
-      saveSessionLocally({
-        ...bundle,
+      const updatedLocal = updateLocalSessionSyncState(bundle.participant_id, {
         sync_status: 'SYNCED',
         last_sync_error: undefined,
+        last_synced_at: syncTimestamp,
+        synced_blocks: [blockKey],
         s3_key: data.s3_key || bundle.s3_key
       });
-      return { ok: true, s3Key: data.s3_key };
+      return {
+        ok: true,
+        s3Key: data.s3_key,
+        syncedBlocks: updatedLocal?.synced_blocks || nextSyncedBlocks,
+        lastSyncedAt: syncTimestamp
+      };
     } catch (err) {
       lastError = err instanceof Error ? err.message : String(err);
       if (attempt < retryDelays.length) {
@@ -254,15 +319,107 @@ export async function syncBlockToCloud(
     }
   }
 
-  saveSessionLocally({
-    ...bundle,
+  updateLocalSessionSyncState(bundle.participant_id, {
     sync_status: 'LOCAL_FALLBACK',
     last_sync_error: lastError
   });
   return { ok: false, error: lastError };
 }
 
-export function triggerFileDownload(filename: string, content: string, mimeType: string) {
+/**
+ * Pushes a full local or imported StudySessionBundle to AWS using its latest completed block.
+ */
+export async function syncFullSessionToCloud(
+  bundle: StudySessionBundle,
+  studyPasscode: string
+): Promise<CloudSyncResult> {
+  const lastBlock = bundle.completed_blocks?.[bundle.completed_blocks.length - 1];
+  if (lastBlock && lastBlock.includes('#')) {
+    const [partStr, condStr] = lastBlock.split('#');
+    const pNum: StudyPartNumber = partStr === 'PART1' ? 1 : 2;
+    if (condStr) {
+      return syncBlockToCloud(bundle, pNum, condStr as StudyConditionType, studyPasscode);
+    }
+  }
+  const fallbackPart: StudyPartNumber =
+    bundle.trials?.some((t) => t.part === 2) || bundle.part2_completed ? 2 : 1;
+  const fallbackCond: StudyConditionType =
+    bundle.trials?.[bundle.trials.length - 1]?.condition ||
+    (fallbackPart === 2 ? 'GAZE_CONTINGENT_3D' : 'MONO_BASELINE');
+  return syncBlockToCloud(bundle, fallbackPart, fallbackCond, studyPasscode);
+}
+
+/**
+ * Parses an exported single-session or multi-session JSON backup into validated StudySessionBundle objects.
+ */
+export function importSessionsFromJson(rawText: string): StudySessionBundle[] {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch {
+    throw new Error('Selected file is not valid JSON.');
+  }
+
+  const rawList: unknown[] = Array.isArray(parsed)
+    ? parsed
+    : parsed && typeof parsed === 'object' && Array.isArray((parsed as { sessions?: unknown[] }).sessions)
+      ? (parsed as { sessions: unknown[] }).sessions
+      : [parsed];
+
+  const validSessions: StudySessionBundle[] = [];
+  rawList.forEach((entry) => {
+    if (!entry || typeof entry !== 'object') return;
+    const obj = entry as Partial<StudySessionBundle>;
+    if (typeof obj.participant_id !== 'string' || !obj.participant_id.trim()) return;
+    const pid = normalizeParticipantId(obj.participant_id);
+    if (!isValidParticipantId(pid)) return;
+    if (!Array.isArray(obj.trials) && !Array.isArray(obj.surveys)) return;
+
+    const nowIso = new Date().toISOString();
+    validSessions.push({
+      participant_id: pid,
+      session_id: obj.session_id || generateSessionId(),
+      created_at: obj.created_at || nowIso,
+      updated_at: obj.updated_at || nowIso,
+      hardware_info: {
+        audio_output_device: obj.hardware_info?.audio_output_device || 'Imported Backup',
+        webcam_label: obj.hardware_info?.webcam_label || 'Imported Backup',
+        webcam_fps_avg: Number(obj.hardware_info?.webcam_fps_avg || 0),
+        cv_confidence_avg: Number(obj.hardware_info?.cv_confidence_avg || 0),
+        input_mode:
+          obj.hardware_info?.input_mode === 'WEBCAM_MEDIAPIPE'
+            ? 'WEBCAM_MEDIAPIPE'
+            : 'SIMULATION_FALLBACK',
+        user_agent: obj.hardware_info?.user_agent || 'Imported JSON'
+      },
+      part1_condition_order: Array.isArray(obj.part1_condition_order)
+        ? obj.part1_condition_order
+        : ['MONO_BASELINE', 'STEREO_BASELINE', 'SPATIAL_3D'],
+      part2_condition_order: Array.isArray(obj.part2_condition_order)
+        ? obj.part2_condition_order
+        : ['TRADITIONAL_PERSISTENT', 'GAZE_CONTINGENT_3D'],
+      part1_completed: Boolean(obj.part1_completed),
+      part2_completed: Boolean(obj.part2_completed),
+      completed_blocks: Array.isArray(obj.completed_blocks) ? obj.completed_blocks : [],
+      synced_blocks: Array.isArray(obj.synced_blocks) ? obj.synced_blocks : undefined,
+      last_synced_at: obj.last_synced_at,
+      notes: obj.notes && typeof obj.notes === 'object' ? obj.notes : undefined,
+      trials: Array.isArray(obj.trials) ? obj.trials : [],
+      surveys: Array.isArray(obj.surveys) ? obj.surveys : [],
+      sync_status: obj.sync_status || 'LOCAL_FALLBACK',
+      last_sync_error: obj.last_sync_error,
+      s3_key: obj.s3_key
+    });
+  });
+
+  if (validSessions.length === 0) {
+    throw new Error('No valid study participant sessions found in the JSON file.');
+  }
+
+  return validSessions;
+}
+
+export function triggerFileDownload(filename: string, content: BlobPart, mimeType: string) {
   const blob = new Blob([content], { type: mimeType });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -358,7 +515,7 @@ export function exportAllToTrialsCsv(sessions: StudySessionBundle[]): string {
     });
   });
 
-  return rows.join('\n');
+  return '\uFEFF' + rows.join('\n');
 }
 
 export function exportAllToSurveysCsv(sessions: StudySessionBundle[]): string {
@@ -395,5 +552,5 @@ export function exportAllToSurveysCsv(sessions: StudySessionBundle[]): string {
     });
   });
 
-  return rows.join('\n');
+  return '\uFEFF' + rows.join('\n');
 }

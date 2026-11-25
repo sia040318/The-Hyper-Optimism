@@ -220,9 +220,9 @@ export class GameEngine {
 
     this.scene = new THREE.Scene();
 
-    // 1. Deep Atmospheric Horizon Fog & Sky Dome
-    this.scene.background = new THREE.Color(0x0b1021);
-    this.scene.fog = new THREE.FogExp2(0x131b33, 0.0038);
+    // 1. Refined Nordic Dusk Sky & Atmospheric Mist
+    this.scene.background = new THREE.Color(0x07090e);
+    this.scene.fog = new THREE.FogExp2(0x0b0f17, 0.0042);
 
     // 2. High-Performance WebGL Renderer
     this.renderer = new THREE.WebGLRenderer({
@@ -261,15 +261,15 @@ export class GameEngine {
     this.rearMirrorCamera.position.set(this.playerX, 1.42, 0.35);
     this.rearMirrorCamera.lookAt(this.playerX, 1.15, 95);
 
-    // 7. Lighting: Crisp Twilight Sky + Golden Horizon Sun + Road Fill
-    const hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x1e293b, 0.85);
+    // 7. Lighting: Cool Slate Twilight Hemisphere + Neutral Studio Key + Rim Fill
+    const hemiLight = new THREE.HemisphereLight(0x94a3b8, 0x0f172a, 0.85);
     this.scene.add(hemiLight);
 
-    const sunLight = new THREE.DirectionalLight(0xffedd5, 1.45);
+    const sunLight = new THREE.DirectionalLight(0xf1f5f9, 1.3);
     sunLight.position.set(35, 45, -200);
     this.scene.add(sunLight);
 
-    const rearFillLight = new THREE.DirectionalLight(0x38bdf8, 0.75);
+    const rearFillLight = new THREE.DirectionalLight(0x64748b, 0.55);
     rearFillLight.position.set(-20, 25, 140);
     this.scene.add(rearFillLight);
 
@@ -303,20 +303,19 @@ export class GameEngine {
   }
 
   private createSkyDome() {
-    // High-res vertical twilight gradient texture on a large sphere
+    // Architectural Nordic dusk vertical gradient
     const skyCanvas = document.createElement('canvas');
     skyCanvas.width = 64;
     skyCanvas.height = 512;
     const ctx = skyCanvas.getContext('2d');
     if (ctx) {
       const grad = ctx.createLinearGradient(0, 0, 0, 512);
-      grad.addColorStop(0.0, '#040711'); // Zenith deep space
-      grad.addColorStop(0.32, '#0b1536'); // Upper twilight navy
-      grad.addColorStop(0.46, '#1e1b4b'); // Indigo band
-      grad.addColorStop(0.51, '#7c2d12'); // Sunset horizon glow
-      grad.addColorStop(0.54, '#f97316'); // Horizon rim
-      grad.addColorStop(0.57, '#0f172a'); // Below horizon ground
-      grad.addColorStop(1.0, '#040711');
+      grad.addColorStop(0.0, '#05070b');
+      grad.addColorStop(0.32, '#090d14');
+      grad.addColorStop(0.47, '#101722');
+      grad.addColorStop(0.53, '#182230');
+      grad.addColorStop(0.58, '#0b0e14');
+      grad.addColorStop(1.0, '#05070b');
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, 64, 512);
     }
@@ -330,35 +329,16 @@ export class GameEngine {
     const skyMesh = new THREE.Mesh(skyGeo, skyMat);
     this.scene.add(skyMesh);
 
-    // Glowing Sunset Solar Disc on the forward horizon
-    const sunGeo = new THREE.CircleGeometry(34, 48);
-    const sunMat = new THREE.MeshBasicMaterial({
-      color: 0xfdba74,
-      transparent: true,
-      opacity: 0.85,
-      fog: false
-    });
-    const sunDisc = new THREE.Mesh(sunGeo, sunMat);
-    sunDisc.position.set(0, 26, -580);
-    this.scene.add(sunDisc);
-
-    // Distant Horizon City Skyline Silhouette
+    // Distant Matte Horizon Silhouette
     const skylineGroup = new THREE.Group();
-    const bldgMat = new THREE.MeshBasicMaterial({ color: 0x090d1a, fog: false });
-    const windowMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, fog: false });
+    const bldgMat = new THREE.MeshBasicMaterial({ color: 0x070a10, fog: false });
     for (let i = -38; i <= 38; i++) {
-      if (Math.abs(i) < 3) continue; // Keep highway vanishing point clear
+      if (Math.abs(i) < 3) continue;
       const bw = 9 + (Math.abs(i * 7) % 10);
-      const bh = 14 + (Math.abs(i * 19) % 52);
+      const bh = 12 + (Math.abs(i * 19) % 42);
       const bldg = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, 12), bldgMat);
       bldg.position.set(i * 14, bh / 2 - 2, -520 - (Math.abs(i * 13) % 40));
       skylineGroup.add(bldg);
-
-      if (bh > 32) {
-        const crown = new THREE.Mesh(new THREE.BoxGeometry(bw * 0.7, 0.8, 12.2), windowMat);
-        crown.position.set(bldg.position.x, bh - 4, bldg.position.z);
-        skylineGroup.add(crown);
-      }
     }
     this.scene.add(skylineGroup);
   }
@@ -441,18 +421,18 @@ export class GameEngine {
     roadGeo.translate(0, 0, ribbonCenterZ);
     this.registerCurvedRibbon(roadGeo);
     const roadMat = new THREE.MeshStandardMaterial({
-      color: 0x161922,
-      roughness: 0.78,
-      metalness: 0.18
+      color: 0x111317,
+      roughness: 0.82,
+      metalness: 0.14
     });
     const road = new THREE.Mesh(roadGeo, roadMat);
     group.add(road);
 
     // Subtle darker asphalt wear tracks in the 4 lane centers (-6, -2, +2, +6)
     const trackMat = new THREE.MeshStandardMaterial({
-      color: 0x11131a,
-      roughness: 0.65,
-      metalness: 0.22
+      color: 0x0c0e12,
+      roughness: 0.7,
+      metalness: 0.18
     });
     LANE_CENTERS.forEach((cx) => {
       const trackGeo = new THREE.PlaneGeometry(2.2, ribbonLen, 1, ribbonSegs);
@@ -463,22 +443,22 @@ export class GameEngine {
       group.add(track);
     });
 
-    // 2. Continuous Yellow Outer Shoulder Lines (x = -8.0, +8.0)
-    const yellowLineMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+    // 2. Continuous Muted Shoulder Lines (x = -8.0, +8.0)
+    const shoulderMat = new THREE.MeshBasicMaterial({ color: 0xa1a1aa });
     [-8.0, 8.0].forEach((sx) => {
-      const shoulderGeo = new THREE.PlaneGeometry(0.22, ribbonLen, 1, ribbonSegs);
+      const shoulderGeo = new THREE.PlaneGeometry(0.18, ribbonLen, 1, ribbonSegs);
       shoulderGeo.rotateX(-Math.PI / 2);
       shoulderGeo.translate(sx, 0.015, ribbonCenterZ);
       this.registerCurvedRibbon(shoulderGeo);
-      const shoulder = new THREE.Mesh(shoulderGeo, yellowLineMat);
+      const shoulder = new THREE.Mesh(shoulderGeo, shoulderMat);
       group.add(shoulder);
     });
 
     // 3. Continuous Double Metal Guardrails (x = -8.8, +8.8)
     const railMat = new THREE.MeshStandardMaterial({
-      color: 0x94a3b8,
-      metalness: 0.85,
-      roughness: 0.28
+      color: 0x71717a,
+      metalness: 0.82,
+      roughness: 0.32
     });
     [-8.8, 8.8].forEach((gx) => {
       const upperGeo = new THREE.BoxGeometry(0.18, 0.28, ribbonLen, 1, 1, ribbonSegs);
@@ -492,38 +472,36 @@ export class GameEngine {
       group.add(new THREE.Mesh(lowerGeo, railMat));
     });
 
-    // 4. Scrolling Dashed Lane Dividers & Cat's-Eye Reflectors (Lanes separated at x = -4, 0, +4)
+    // 4. Scrolling Dashed Lane Dividers & Subtle Road Studs (Lanes separated at x = -4, 0, +4)
     const minScrollZ = -260;
     const maxScrollZ = 90;
     const stepZ = 10;
-    const dashGeo = new THREE.PlaneGeometry(0.16, 4.0);
+    const dashGeo = new THREE.PlaneGeometry(0.14, 4.0);
     dashGeo.rotateX(-Math.PI / 2);
-    const dashMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0 });
-    const centerDashMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
-    const studGeo = new THREE.BoxGeometry(0.14, 0.04, 0.22);
-    const studMat = new THREE.MeshBasicMaterial({ color: 0x00f0ff });
+    const dashMat = new THREE.MeshBasicMaterial({ color: 0xd4d4d8 });
+    const studGeo = new THREE.BoxGeometry(0.12, 0.03, 0.2);
+    const studMat = new THREE.MeshBasicMaterial({ color: 0x71717a });
 
     [-4.0, 0.0, 4.0].forEach((lx) => {
       for (let z = minScrollZ; z < maxScrollZ; z += stepZ) {
-        const dash = new THREE.Mesh(dashGeo, lx === 0 ? centerDashMat : dashMat);
+        const dash = new THREE.Mesh(dashGeo, dashMat);
         dash.position.set(lx, 0.018, z);
         group.add(dash);
         this.registerScrolling(dash, minScrollZ, maxScrollZ);
 
-        // Glowing cat's eye reflector between dashes
         const stud = new THREE.Mesh(studGeo, studMat);
-        stud.position.set(lx, 0.025, z + 5.0);
+        stud.position.set(lx, 0.02, z + 5.0);
         group.add(stud);
         this.registerScrolling(stud, minScrollZ, maxScrollZ);
       }
     });
 
-    // 5. Scrolling Guardrail Posts & Chevron Reflectors every 7.5m
+    // 5. Scrolling Guardrail Posts & Subtle Reflectors every 7.5m
     const postGeo = new THREE.BoxGeometry(0.14, 0.78, 0.14);
-    const postMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.7, roughness: 0.4 });
-    const reflectorGeo = new THREE.BoxGeometry(0.05, 0.16, 0.12);
-    const leftRefMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
-    const rightRefMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+    const postMat = new THREE.MeshStandardMaterial({ color: 0x3f3f46, metalness: 0.7, roughness: 0.4 });
+    const reflectorGeo = new THREE.BoxGeometry(0.05, 0.14, 0.1);
+    const leftRefMat = new THREE.MeshBasicMaterial({ color: 0x94a3b8 });
+    const rightRefMat = new THREE.MeshBasicMaterial({ color: 0x71717a });
 
     for (let z = minScrollZ; z < maxScrollZ; z += 7.5) {
       [-8.85, 8.85].forEach((gx) => {
@@ -543,12 +521,12 @@ export class GameEngine {
     }
 
     // 6. Scrolling Highway LED Streetlights every 30m
-    const poleMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.85, roughness: 0.25 });
-    const lampMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x27272a, metalness: 0.85, roughness: 0.25 });
+    const lampMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
     const haloMat = new THREE.MeshBasicMaterial({
-      color: 0x38bdf8,
+      color: 0xe2e8f0,
       transparent: true,
-      opacity: 0.25
+      opacity: 0.1
     });
 
     for (let z = minScrollZ; z < maxScrollZ; z += 30) {
@@ -578,19 +556,19 @@ export class GameEngine {
       });
     }
 
-    // 7. Scrolling Overhead Electronic Highway Gantries
-    const gantry1 = this.createOverheadGantry(-65, 'KNU HCI ADAS LAB • 3D HRTF SPATIAL AUDIO', 'LANES 1-4 MONITORED • GAZE CANCELLATION ACTIVE');
+    // 7. Scrolling Architectural Highway Gantries
+    const gantry1 = this.createOverheadGantry(-65, 'SECTOR 04 • SPATIAL ADAS CORRIDOR', 'CLOSED-LOOP MIRROR VERIFICATION ACTIVE');
     group.add(gantry1);
     this.registerScrolling(gantry1, minScrollZ, maxScrollZ);
 
-    const gantry2 = this.createOverheadGantry(-215, 'CLOSED-LOOP DRIVER MONITORING ZONE', 'CHECK MIRRORS ON AUDIO CUE TO SILENCE ALERT');
+    const gantry2 = this.createOverheadGantry(-215, 'HIGHWAY MONITORING ZONE', 'LOOK AT ACTIVE MIRROR TO ACKNOWLEDGE ALERT');
     group.add(gantry2);
     this.registerScrolling(gantry2, minScrollZ, maxScrollZ);
 
-    // 8. Surrounding Ground Terrain Plane (wide enough to cover full S-curve excursion)
+    // 8. Surrounding Ground Terrain Plane
     const groundGeo = new THREE.PlaneGeometry(900, 900);
     const groundMat = new THREE.MeshStandardMaterial({
-      color: 0x0b131e,
+      color: 0x090b10,
       roughness: 0.95
     });
     const ground = new THREE.Mesh(groundGeo, groundMat);
@@ -619,26 +597,26 @@ export class GameEngine {
     beam.position.set(0, 7.2, 0);
     gantryGroup.add(beam);
 
-    // High-contrast LED Matrix Highway Sign Board
+    // Architectural Matte Highway Gantry Sign
     const signCanvas = document.createElement('canvas');
     signCanvas.width = 1024;
     signCanvas.height = 192;
     const sCtx = signCanvas.getContext('2d');
     if (sCtx) {
-      sCtx.fillStyle = '#064e3b';
+      sCtx.fillStyle = '#09090b';
       sCtx.fillRect(0, 0, 1024, 192);
-      sCtx.strokeStyle = '#34d399';
-      sCtx.lineWidth = 8;
+      sCtx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+      sCtx.lineWidth = 3;
       sCtx.strokeRect(8, 8, 1008, 176);
 
-      sCtx.fillStyle = '#ffffff';
-      sCtx.font = 'bold 34px "Inter", sans-serif';
+      sCtx.fillStyle = '#fafafa';
+      sCtx.font = '600 32px "Inter", sans-serif';
       sCtx.textAlign = 'center';
-      sCtx.fillText(line1, 512, 76);
+      sCtx.fillText(line1, 512, 78);
 
-      sCtx.fillStyle = '#38bdf8';
-      sCtx.font = 'bold 26px "JetBrains Mono", monospace';
-      sCtx.fillText(line2, 512, 134);
+      sCtx.fillStyle = '#a1a1aa';
+      sCtx.font = '500 22px "Geist Mono", monospace';
+      sCtx.fillText(line2, 512, 132);
     }
 
     const signTexture = new THREE.CanvasTexture(signCanvas);
@@ -659,9 +637,9 @@ export class GameEngine {
     // A. EXTERIOR CHASSIS (Visible in Chase & Hood Cameras)
     // =========================================================
     const bodyMat = new THREE.MeshStandardMaterial({
-      color: 0x0ea5e9, // Metallic Electric Cyan-Blue
-      metalness: 0.86,
-      roughness: 0.18
+      color: 0x64748b, // Titanium Gunmetal
+      metalness: 0.88,
+      roughness: 0.22
     });
     const darkTrimMat = new THREE.MeshStandardMaterial({
       color: 0x0f172a,
@@ -706,9 +684,9 @@ export class GameEngine {
     // Headlight Ground Projection Cone
     const beamGeo = new THREE.PlaneGeometry(3.6, 18);
     const beamMat = new THREE.MeshBasicMaterial({
-      color: 0x38bdf8,
+      color: 0xe2e8f0,
       transparent: true,
-      opacity: 0.14,
+      opacity: 0.07,
       blending: THREE.AdditiveBlending
     });
     const beamMesh = new THREE.Mesh(beamGeo, beamMat);
@@ -744,12 +722,12 @@ export class GameEngine {
     // =========================================================
     // B. 360° ADAS GROUND SENSOR PROJECTION (Visible in Chase Cam)
     // =========================================================
-    const ringGeo = new THREE.RingGeometry(2.7, 2.9, 48);
+    const ringGeo = new THREE.RingGeometry(2.7, 2.86, 48);
     const ringMat = new THREE.MeshBasicMaterial({
-      color: 0x00f0ff,
+      color: 0x94a3b8,
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.35
+      opacity: 0.18
     });
     const baseRing = new THREE.Mesh(ringGeo, ringMat);
     baseRing.rotation.x = -Math.PI / 2;
@@ -759,9 +737,9 @@ export class GameEngine {
     // Left Blind Spot Ground Zone Indicator
     const zoneGeo = new THREE.PlaneGeometry(2.8, 6.5);
     const leftZoneMat = new THREE.MeshBasicMaterial({
-      color: 0x00f0ff,
+      color: 0x94a3b8,
       transparent: true,
-      opacity: 0.12,
+      opacity: 0.05,
       side: THREE.DoubleSide
     });
     this.sensorZoneLeft = new THREE.Mesh(zoneGeo, leftZoneMat);
@@ -771,9 +749,9 @@ export class GameEngine {
 
     // Right Blind Spot Ground Zone Indicator
     const rightZoneMat = new THREE.MeshBasicMaterial({
-      color: 0x00f0ff,
+      color: 0x94a3b8,
       transparent: true,
-      opacity: 0.12,
+      opacity: 0.05,
       side: THREE.DoubleSide
     });
     this.sensorZoneRight = new THREE.Mesh(zoneGeo, rightZoneMat);
@@ -783,9 +761,9 @@ export class GameEngine {
 
     // Rear Zone Indicator
     const rearZoneMat = new THREE.MeshBasicMaterial({
-      color: 0x00f0ff,
+      color: 0x94a3b8,
       transparent: true,
-      opacity: 0.1,
+      opacity: 0.05,
       side: THREE.DoubleSide
     });
     this.sensorZoneRear = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 5.5), rearZoneMat);
@@ -799,14 +777,14 @@ export class GameEngine {
     // C. FIRST-PERSON COCKPIT INTERIOR (Visible in Cockpit Mode)
     // =========================================================
     const dashMat = new THREE.MeshStandardMaterial({
-      color: 0x0b0f19,
-      roughness: 0.75,
-      metalness: 0.15
+      color: 0x09090b,
+      roughness: 0.78,
+      metalness: 0.14
     });
     const binnacleMat = new THREE.MeshStandardMaterial({
-      color: 0x111827,
-      roughness: 0.5,
-      metalness: 0.3
+      color: 0x121216,
+      roughness: 0.55,
+      metalness: 0.25
     });
 
     // Main sculpted dashboard deck
@@ -819,9 +797,9 @@ export class GameEngine {
     binnacleHood.position.set(0, 0.97, -0.66);
     this.cockpitInteriorGroup.add(binnacleHood);
 
-    // Glowing Ambient ADAS LED Trim Strip across the entire dashboard
-    const stripMat = new THREE.MeshBasicMaterial({ color: 0x00f0ff });
-    this.dashAmbientStrip = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.018, 0.02), stripMat);
+    // Understated Ambient ADAS Trim Strip across dashboard (lights up only on active threat)
+    const stripMat = new THREE.MeshBasicMaterial({ color: 0x27272a });
+    this.dashAmbientStrip = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.014, 0.02), stripMat);
     this.dashAmbientStrip.position.set(0, 0.93, -0.52);
     this.cockpitInteriorGroup.add(this.dashAmbientStrip);
 
@@ -855,14 +833,14 @@ export class GameEngine {
 
     // Sculpted Sport Steering Wheel with Dynamic Turn Pivot
     const wheelGroup = new THREE.Group();
-    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.35, metalness: 0.65 });
-    const accentMat = new THREE.MeshBasicMaterial({ color: 0x00f0ff });
+    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x0a0a0c, roughness: 0.38, metalness: 0.62 });
+    const accentMat = new THREE.MeshBasicMaterial({ color: 0xd4d4d8 });
 
     const rim = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.03, 18, 42), wheelMat);
     wheelGroup.add(rim);
 
-    // Top 12-o'clock cyan racing stripe on steering wheel
-    const topStripe = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.03, 12), accentMat);
+    // Subtle 12-o'clock brushed silver center marker on steering wheel
+    const topStripe = new THREE.Mesh(new THREE.CylinderGeometry(0.031, 0.031, 0.024, 12), accentMat);
     topStripe.rotation.z = Math.PI / 2;
     topStripe.position.set(0, 0.21, 0);
     wheelGroup.add(topStripe);
@@ -1070,8 +1048,8 @@ export class GameEngine {
       name = type === 'sport' ? 'High-Speed Sports Coupe' : 'Highway Sedan';
       const palette =
         type === 'sport'
-          ? [0xf43f5e, 0xf59e0b, 0x38bdf8, 0xa855f7]
-          : [0xe11d48, 0x3b82f6, 0xf59e0b, 0xcbd5e1, 0x8b5cf6];
+          ? [0xe2e8f0, 0x64748b, 0x1e3a5f, 0x7f1d1d]
+          : [0xe2e8f0, 0x94a3b8, 0x475569, 0x1e293b, 0x1e3a5f];
       originalColor = palette[Math.floor(Math.random() * palette.length)];
       const bodyMat = new THREE.MeshStandardMaterial({
         color: originalColor,
@@ -1093,7 +1071,7 @@ export class GameEngine {
       length = 4.8;
       width = 2.08;
       name = 'Blind-Spot SUV';
-      const palette = [0xf97316, 0x38bdf8, 0xe2e8f0, 0xec4899, 0x6366f1];
+      const palette = [0xe2e8f0, 0x94a3b8, 0x475569, 0x1e293b, 0x334155];
       originalColor = palette[Math.floor(Math.random() * palette.length)];
       const bodyMat = new THREE.MeshStandardMaterial({
         color: originalColor,
@@ -1116,7 +1094,7 @@ export class GameEngine {
       length = 9.4;
       width = 2.46;
       name = 'Heavy Freight Truck';
-      originalColor = 0xe11d48;
+      originalColor = 0x334155;
       const cabMat = new THREE.MeshStandardMaterial({
         color: originalColor,
         metalness: 0.65,
@@ -1186,13 +1164,13 @@ export class GameEngine {
     rightBlinker.position.set(width * 0.48, 0.56, rearZ - 0.1);
     carGroup.add(rightBlinker);
 
-    // Ground ADAS Target Halo Ring around each traffic car (glows when threat is active!)
-    const hazardRingGeo = new THREE.RingGeometry(Math.max(width, length) * 0.55, Math.max(width, length) * 0.63, 32);
+    // Subtle Ground Target Ring around each traffic car
+    const hazardRingGeo = new THREE.RingGeometry(Math.max(width, length) * 0.55, Math.max(width, length) * 0.61, 32);
     const hazardRingMat = new THREE.MeshBasicMaterial({
-      color: 0x38bdf8,
+      color: 0x71717a,
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.25
+      opacity: 0.16
     });
     const hazardRing = new THREE.Mesh(hazardRingGeo, hazardRingMat);
     hazardRing.rotation.x = -Math.PI / 2;
@@ -1386,23 +1364,23 @@ export class GameEngine {
 
     ctx.clearRect(0, 0, w, h);
 
-    // Sleek dark automotive background
-    const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
-    bgGrad.addColorStop(0, '#040812');
-    bgGrad.addColorStop(1, '#091326');
-    ctx.fillStyle = bgGrad;
+    // Sleek obsidian instrument cluster
+    ctx.fillStyle = '#09090b';
     ctx.fillRect(0, 0, w, h);
 
-    // Glowing border frame
-    ctx.strokeStyle = !this.suppressStudyVisualAlerts && this.activeAlert ? '#f87171' : '#38bdf8';
-    ctx.lineWidth = 4;
+    // Hairline border frame
+    ctx.strokeStyle =
+      !this.suppressStudyVisualAlerts && this.activeAlert
+        ? '#f87171'
+        : 'rgba(255, 255, 255, 0.14)';
+    ctx.lineWidth = 1.5;
     ctx.strokeRect(4, 4, w - 8, h - 8);
 
     // Left Zone: ADAS Lane & Sensor Mini-Map
-    ctx.fillStyle = 'rgba(255,255,255,0.06)';
+    ctx.fillStyle = '#111114';
     ctx.fillRect(24, 52, 150, 175);
-    ctx.strokeStyle = 'rgba(0, 240, 255, 0.25)';
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+    ctx.lineWidth = 1;
     ctx.strokeRect(24, 52, 150, 175);
 
     // Mini lane lines inside cluster
@@ -1411,71 +1389,71 @@ export class GameEngine {
       ctx.setLineDash([6, 6]);
       ctx.moveTo(24 + i * 37.5, 58);
       ctx.lineTo(24 + i * 37.5, 220);
-      ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+      ctx.strokeStyle = 'rgba(255,255,255,0.12)';
       ctx.stroke();
       ctx.setLineDash([]);
     }
     // Ego dot in mini-map
     const egoMiniX = 24 + ((this.playerX + 8) / 16) * 150;
-    ctx.fillStyle = '#00f0ff';
+    ctx.fillStyle = '#fafafa';
     ctx.fillRect(egoMiniX - 7, 130, 14, 24);
 
-    // Nearby traffic dots in cluster mini-map (suppressed during empirical study runs to prevent directional peeking)
+    // Nearby traffic dots in cluster mini-map
     if (!this.suppressStudyVisualAlerts) {
       this.trafficCars.forEach((tc) => {
         if (Math.abs(tc.mesh.position.z) < 40) {
           const tx = 24 + ((tc.currentX + 8) / 16) * 150;
           const ty = 140 + (tc.mesh.position.z / 40) * 75;
-          ctx.fillStyle = tc.isAcknowledged ? '#10b981' : '#f43f5e';
+          ctx.fillStyle = tc.isAcknowledged ? '#34d399' : '#f87171';
           ctx.fillRect(tx - 6, Math.max(56, Math.min(212, ty)) - 10, 12, 20);
         }
       });
     }
 
     // Center Digital Speedometer
-    ctx.fillStyle = speedKmh > 130 ? '#ef4444' : '#ffffff';
-    ctx.font = 'bold 84px "JetBrains Mono", monospace';
+    ctx.fillStyle = speedKmh > 130 ? '#f87171' : '#fafafa';
+    ctx.font = '600 84px "Geist Mono", monospace';
     ctx.textAlign = 'center';
     ctx.fillText(`${speedKmh}`, 320, 140);
 
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = 'bold 18px "Inter", sans-serif';
+    ctx.fillStyle = '#a1a1aa';
+    ctx.font = '500 16px "Inter", sans-serif';
     ctx.fillText('KM / H', 320, 170);
 
     // Gear & AutoPilot status on Right
-    ctx.fillStyle = '#00f0ff';
-    ctx.font = 'bold 34px "JetBrains Mono", monospace';
+    ctx.fillStyle = '#fafafa';
+    ctx.font = '600 34px "Geist Mono", monospace';
     ctx.fillText(`${gear}`, 530, 115);
 
-    ctx.fillStyle = this.autoPilot ? '#10b981' : '#64748b';
-    ctx.font = 'bold 16px "Inter", sans-serif';
+    ctx.fillStyle = this.autoPilot ? '#34d399' : '#71717a';
+    ctx.font = '500 15px "Inter", sans-serif';
     ctx.fillText(this.autoPilot ? '● LKA AUTO-STEER' : 'MANUAL STEER', 530, 155);
 
     // RPM Bar Sweep at bottom
     const rpmRatio = Math.min(1.0, rpm / 8000);
-    ctx.fillStyle = 'rgba(255,255,255,0.1)';
-    ctx.fillRect(200, 210, 400, 16);
+    ctx.fillStyle = 'rgba(255,255,255,0.08)';
+    ctx.fillRect(200, 212, 400, 10);
 
-    const barColor = rpmRatio > 0.85 ? '#ef4444' : rpmRatio > 0.65 ? '#f59e0b' : '#00f0ff';
+    const barColor = rpmRatio > 0.85 ? '#f87171' : rpmRatio > 0.65 ? '#fbbf24' : '#a1a1aa';
     ctx.fillStyle = barColor;
-    ctx.fillRect(200, 210, 400 * rpmRatio, 16);
+    ctx.fillRect(200, 212, 400 * rpmRatio, 10);
 
     // Top Status Banner
     if (this.suppressStudyVisualAlerts) {
-      ctx.fillStyle = '#38bdf8';
-      ctx.font = 'bold 18px "Inter", sans-serif';
+      ctx.fillStyle = '#a1a1aa';
+      ctx.font = '500 16px "Geist Mono", monospace';
       ctx.fillText('AUTOPILOT • 100 KM/H STUDY CRUISE', 320, 36);
     } else if (this.activeAlert) {
-      ctx.fillStyle = '#ef4444';
-      ctx.font = 'bold 22px "Inter", sans-serif';
+      ctx.fillStyle = '#f87171';
+      ctx.font = '600 20px "Inter", sans-serif';
       ctx.fillText(`CHECK ${this.activeAlert.toUpperCase()} MIRROR`, 320, 38);
     } else if (this.activeFrontWarning) {
-      ctx.fillStyle = '#f59e0b';
-      ctx.font = 'bold 22px "Inter", sans-serif';
+      ctx.fillStyle = '#fbbf24';
+      ctx.font = '600 20px "Inter", sans-serif';
       ctx.fillText('FORWARD OBSTACLE AHEAD', 320, 38);
     } else {
-      ctx.fillStyle = '#10b981';
-      ctx.font = 'bold 18px "Inter", sans-serif';
+      ctx.fillStyle = '#a1a1aa';
+      ctx.font = '500 15px "Geist Mono", monospace';
       ctx.fillText('3D HRTF SPATIAL ADAS ACTIVE', 320, 36);
     }
 
@@ -1724,8 +1702,8 @@ export class GameEngine {
     }
 
     car.id = `study_${target}`;
-    (car.hazardRing.material as THREE.MeshBasicMaterial).color.setHex(0xef4444);
-    (car.hazardRing.material as THREE.MeshBasicMaterial).opacity = 0.78;
+    (car.hazardRing.material as THREE.MeshBasicMaterial).color.setHex(0xf87171);
+    (car.hazardRing.material as THREE.MeshBasicMaterial).opacity = 0.72;
     this.trafficCars.push(car);
   }
 
@@ -1735,10 +1713,10 @@ export class GameEngine {
         if (car.id.startsWith('study_')) {
           car.isAcknowledged = true;
           if (car.bodyMesh && car.bodyMesh.material) {
-            (car.bodyMesh.material as THREE.MeshStandardMaterial).color.setHex(0x10b981);
+            (car.bodyMesh.material as THREE.MeshStandardMaterial).color.setHex(0x34d399);
           }
           if (car.hazardRing && car.hazardRing.material) {
-            (car.hazardRing.material as THREE.MeshBasicMaterial).color.setHex(0x10b981);
+            (car.hazardRing.material as THREE.MeshBasicMaterial).color.setHex(0x34d399);
           }
         }
       });
@@ -2234,13 +2212,13 @@ export class GameEngine {
           this.lastAlertTimestamp = performance.now();
 
           if (side === 'left' && this.leftMirrorBSM) {
-            (this.leftMirrorBSM.material as THREE.MeshBasicMaterial).color.setHex(0xef4444);
+            (this.leftMirrorBSM.material as THREE.MeshBasicMaterial).color.setHex(0xf87171);
           } else if (side === 'right' && this.rightMirrorBSM) {
-            (this.rightMirrorBSM.material as THREE.MeshBasicMaterial).color.setHex(0xef4444);
+            (this.rightMirrorBSM.material as THREE.MeshBasicMaterial).color.setHex(0xf87171);
           }
 
-          (car.hazardRing.material as THREE.MeshBasicMaterial).color.setHex(0xef4444);
-          (car.hazardRing.material as THREE.MeshBasicMaterial).opacity = 0.75;
+          (car.hazardRing.material as THREE.MeshBasicMaterial).color.setHex(0xf87171);
+          (car.hazardRing.material as THREE.MeshBasicMaterial).opacity = 0.72;
 
           this.onTrafficEvent?.({
             type: 'blind_spot',
@@ -2253,8 +2231,8 @@ export class GameEngine {
           this.activeAlert = 'rear';
           this.lastAlertTimestamp = performance.now();
 
-          (car.hazardRing.material as THREE.MeshBasicMaterial).color.setHex(0xf59e0b);
-          (car.hazardRing.material as THREE.MeshBasicMaterial).opacity = 0.75;
+          (car.hazardRing.material as THREE.MeshBasicMaterial).color.setHex(0xfbbf24);
+          (car.hazardRing.material as THREE.MeshBasicMaterial).opacity = 0.72;
 
           this.onTrafficEvent?.({
             type: 'tailgater',
@@ -2315,34 +2293,34 @@ export class GameEngine {
     if (this.sensorZoneLeft) {
       const mat = this.sensorZoneLeft.material as THREE.MeshBasicMaterial;
       mat.color.setHex(
-        showVisualAlert && this.activeAlert === 'left' ? (flashFast ? 0xef4444 : 0xf59e0b) : 0x38bdf8
+        showVisualAlert && this.activeAlert === 'left' ? (flashFast ? 0xf87171 : 0xfbbf24) : 0x94a3b8
       );
-      mat.opacity = showVisualAlert && this.activeAlert === 'left' ? 0.45 : 0.12;
+      mat.opacity = showVisualAlert && this.activeAlert === 'left' ? 0.35 : 0.05;
     }
     if (this.sensorZoneRight) {
       const mat = this.sensorZoneRight.material as THREE.MeshBasicMaterial;
       mat.color.setHex(
-        showVisualAlert && this.activeAlert === 'right' ? (flashFast ? 0xef4444 : 0xf59e0b) : 0x38bdf8
+        showVisualAlert && this.activeAlert === 'right' ? (flashFast ? 0xf87171 : 0xfbbf24) : 0x94a3b8
       );
-      mat.opacity = showVisualAlert && this.activeAlert === 'right' ? 0.45 : 0.12;
+      mat.opacity = showVisualAlert && this.activeAlert === 'right' ? 0.35 : 0.05;
     }
     if (this.sensorZoneRear) {
       const mat = this.sensorZoneRear.material as THREE.MeshBasicMaterial;
       mat.color.setHex(
-        showVisualAlert && this.activeAlert === 'rear' ? (flashFast ? 0xef4444 : 0xf59e0b) : 0x38bdf8
+        showVisualAlert && this.activeAlert === 'rear' ? (flashFast ? 0xf87171 : 0xfbbf24) : 0x94a3b8
       );
-      mat.opacity = showVisualAlert && this.activeAlert === 'rear' ? 0.45 : 0.1;
+      mat.opacity = showVisualAlert && this.activeAlert === 'rear' ? 0.35 : 0.05;
     }
     if (this.dashAmbientStrip) {
       const mat = this.dashAmbientStrip.material as THREE.MeshBasicMaterial;
       mat.color.setHex(
         showVisualAlert && this.activeAlert
           ? flashFast
-            ? 0xef4444
-            : 0xf59e0b
+            ? 0xf87171
+            : 0xfbbf24
           : showVisualAlert && this.activeFrontWarning
-            ? 0xf59e0b
-            : 0x38bdf8
+            ? 0xfbbf24
+            : 0x27272a
       );
     }
 

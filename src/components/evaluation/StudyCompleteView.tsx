@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   CONDITION_META,
@@ -12,15 +12,14 @@ import {
   exportAllToTrialsCsv,
   triggerFileDownload
 } from '../../services/StudyTelemetryService';
+import { exportStudyWorkbookXlsx } from '../../services/StudyExcelExportService';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Separator } from '@/components/ui/separator';
 import {
   AlertTriangle,
-  CheckCircle2,
   Cloud,
   CloudOff,
   Download,
+  FileSpreadsheet,
   RefreshCw,
   UserPlus
 } from 'lucide-react';
@@ -46,7 +45,23 @@ export const StudyCompleteView: React.FC<StudyCompleteViewProps> = ({
   onStartNextParticipant,
   onReturnToCockpit
 }) => {
+  const [isExportingXlsx, setIsExportingXlsx] = useState(false);
+
   const isSynced = sessionBundle.sync_status === 'SYNCED';
+  const totalBlocks = sessionBundle.completed_blocks?.length || 0;
+  const syncedBlocksCount = sessionBundle.synced_blocks?.length ?? (isSynced ? totalBlocks : 0);
+
+  const handleDownloadXlsx = async () => {
+    setIsExportingXlsx(true);
+    try {
+      await exportStudyWorkbookXlsx(
+        [sessionBundle],
+        `aura_study_${sessionBundle.participant_id}_${new Date().toISOString().slice(0, 10)}.xlsx`
+      );
+    } finally {
+      setIsExportingXlsx(false);
+    }
+  };
 
   return (
     <motion.div
@@ -55,31 +70,24 @@ export const StudyCompleteView: React.FC<StudyCompleteViewProps> = ({
       transition={{ type: 'spring', stiffness: 420, damping: 36, mass: 0.8 }}
       className="mx-auto my-auto flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-[14px] border border-border bg-card"
     >
-      {/* Header */}
-      <div className="flex flex-col justify-between gap-4 border-b border-border bg-popover/50 px-6 py-5 sm:flex-row sm:items-center">
-        <div className="flex items-center gap-3">
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-md border border-[#34d399]/30 bg-[#34d399]/10">
-            <CheckCircle2 size={18} strokeWidth={1.75} className="text-[#34d399]" />
+      {/* Editorial Header */}
+      <div className="flex flex-col justify-between gap-4 border-b border-border px-6 py-5 sm:flex-row sm:items-end">
+        <div>
+          <div className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-success">
+            SESSION COMPLETE · {sessionBundle.participant_id}
           </div>
-          <div>
-            <div className="font-mono text-[11px] uppercase tracking-[0.08em] text-[#34d399]">
-              Session Complete • {sessionBundle.participant_id}
-            </div>
-            <h2 className="mt-0.5 font-heading text-xl font-semibold tracking-[-0.025em] text-foreground">
-              Thank You for Participating
-            </h2>
-          </div>
+          <h2 className="mt-1 font-heading text-xl font-semibold tracking-[-0.03em] text-foreground">
+            Thank You for Participating
+          </h2>
         </div>
 
-        {/* Cloud Sync Pill */}
-        <Badge
-          variant="outline"
-          className={`gap-1.5 rounded-full px-3 py-1 font-mono text-[11px] ${
+        <span
+          className={`inline-flex items-center gap-1.5 font-mono text-[11px] ${
             isSynced
-              ? 'border-[#34d399]/35 bg-[#34d399]/10 text-[#34d399]'
+              ? 'text-success'
               : isSyncing
-                ? 'border-[#38bdf8]/35 bg-[#38bdf8]/10 text-[#38bdf8]'
-                : 'border-[#fbbf24]/35 bg-[#fbbf24]/10 text-[#fbbf24]'
+                ? 'text-brand'
+                : 'text-warning'
           }`}
         >
           {isSynced ? (
@@ -91,24 +99,24 @@ export const StudyCompleteView: React.FC<StudyCompleteViewProps> = ({
           )}
           <span>
             {isSynced
-              ? 'Synced to AWS'
+              ? `Synced (${syncedBlocksCount}/${totalBlocks || 5})`
               : isSyncing
                 ? 'Syncing...'
-                : 'Saved Locally'}
+                : `Local Backup (${syncedBlocksCount}/${totalBlocks || 5} synced)`}
           </span>
-        </Badge>
+        </span>
       </div>
 
       {/* Body */}
-      <div className="flex-1 space-y-5 overflow-y-auto p-6">
+      <div className="flex-1 space-y-6 overflow-y-auto p-6">
         {!isSynced && !isSyncing && (
-          <div className="flex flex-col justify-between gap-3 rounded-[10px] border border-[#f87171]/35 bg-[#f87171]/10 p-4 sm:flex-row sm:items-center">
+          <div className="flex flex-col justify-between gap-3 rounded-lg border border-danger/35 bg-danger/10 p-4 sm:flex-row sm:items-center">
             <div className="flex items-start gap-2.5 text-xs text-foreground">
-              <AlertTriangle size={16} className="mt-0.5 shrink-0 text-[#f87171]" />
+              <AlertTriangle size={16} className="mt-0.5 shrink-0 text-danger" />
               <div>
                 <div className="font-medium">Cloud upload unavailable — local backup intact.</div>
                 <div className="mt-0.5 text-muted-foreground">
-                  {syncError || sessionBundle.last_sync_error || 'Retry upload or download the JSON backup below.'}
+                  {syncError || sessionBundle.last_sync_error || 'Retry upload or download the backup files below.'}
                 </div>
               </div>
             </div>
@@ -129,12 +137,12 @@ export const StudyCompleteView: React.FC<StudyCompleteViewProps> = ({
           </div>
         )}
 
-        {/* Condition Debrief — Part 1 */}
+        {/* Unified Architectural Grid — Part 1 */}
         <div className="space-y-2">
-          <div className="font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
-            Part 1 Debrief • Directional Localization Accuracy
+          <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-tertiary">
+            Part 1 Debrief · Directional Localization Accuracy
           </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 divide-y divide-border overflow-hidden rounded-[10px] border border-border bg-background/50 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
             {part1Order.map((cond) => {
               const trials = sessionBundle.trials.filter((t) => t.part === 1 && t.condition === cond);
               const acc = trials.length
@@ -143,11 +151,8 @@ export const StudyCompleteView: React.FC<StudyCompleteViewProps> = ({
               const fb = trials.filter((t) => t.is_front_back_reversal).length;
               const meta = CONDITION_META[cond];
               return (
-                <div
-                  key={cond}
-                  className="rounded-[10px] border border-border bg-[#09090b]/60 p-4"
-                >
-                  <div className="font-mono text-[11px] uppercase tracking-[0.06em] text-muted-foreground">
+                <div key={cond} className="p-4">
+                  <div className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-muted-foreground">
                     {meta.shortLabel}
                   </div>
                   <div
@@ -156,7 +161,7 @@ export const StudyCompleteView: React.FC<StudyCompleteViewProps> = ({
                   >
                     {acc}%
                   </div>
-                  <div className="mt-1 font-mono text-[11px] text-muted-foreground">
+                  <div className="mt-1 font-mono text-[11px] text-tertiary">
                     {fb} front–back reversal{fb === 1 ? '' : 's'}
                   </div>
                 </div>
@@ -165,12 +170,12 @@ export const StudyCompleteView: React.FC<StudyCompleteViewProps> = ({
           </div>
         </div>
 
-        {/* Condition Debrief — Part 2 */}
+        {/* Unified Architectural Grid — Part 2 */}
         <div className="space-y-2">
-          <div className="font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
-            Part 2 Debrief • Alarm Duration & Wasted Post-Glance Blare
+          <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-tertiary">
+            Part 2 Debrief · Alarm Duration &amp; Wasted Post-Glance Blare
           </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 divide-y divide-border overflow-hidden rounded-[10px] border border-border bg-background/50 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
             {part2Order.map((cond) => {
               const trials = sessionBundle.trials.filter((t) => t.part === 2 && t.condition === cond);
               const avgDur = trials.length
@@ -181,11 +186,8 @@ export const StudyCompleteView: React.FC<StudyCompleteViewProps> = ({
                 : 0;
               const meta = CONDITION_META[cond];
               return (
-                <div
-                  key={cond}
-                  className="rounded-[10px] border border-border bg-[#09090b]/60 p-4"
-                >
-                  <div className="font-mono text-[11px] uppercase tracking-[0.06em] text-muted-foreground">
+                <div key={cond} className="p-4">
+                  <div className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-muted-foreground">
                     {meta.label}
                   </div>
                   <div
@@ -194,7 +196,7 @@ export const StudyCompleteView: React.FC<StudyCompleteViewProps> = ({
                   >
                     {avgDur} ms
                   </div>
-                  <div className="mt-1 font-mono text-[11px] text-muted-foreground">
+                  <div className="mt-1 font-mono text-[11px] text-tertiary">
                     Mean wasted alarm: {avgWasted} ms
                   </div>
                 </div>
@@ -204,60 +206,74 @@ export const StudyCompleteView: React.FC<StudyCompleteViewProps> = ({
         </div>
 
         {/* Dataset Exports */}
-        <div className="flex flex-wrap items-center gap-2 pt-1">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => downloadSessionJson(sessionBundle)}
-            className="h-8 text-xs"
-          >
-            <Download size={13} /> Session (.json)
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() =>
-              triggerFileDownload(
-                `aura_trials_${sessionBundle.participant_id}.csv`,
-                exportAllToTrialsCsv([sessionBundle]),
-                'text/csv'
-              )
-            }
-            className="h-8 text-xs"
-          >
-            <Download size={13} /> Trials (.csv)
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() =>
-              triggerFileDownload(
-                `aura_surveys_${sessionBundle.participant_id}.csv`,
-                exportAllToSurveysCsv([sessionBundle]),
-                'text/csv'
-              )
-            }
-            className="h-8 text-xs"
-          >
-            <Download size={13} /> Surveys (.csv)
-          </Button>
+        <div className="space-y-2">
+          <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-tertiary">
+            Session Exports ({sessionBundle.trials.length} trials · {sessionBundle.surveys.length} review scores)
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isExportingXlsx}
+              onClick={handleDownloadXlsx}
+              className="h-8 text-xs"
+            >
+              <FileSpreadsheet size={13} className="text-success" />
+              {isExportingXlsx ? 'Building Workbook...' : 'Excel Workbook (.xlsx)'}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => downloadSessionJson(sessionBundle)}
+              className="h-8 text-xs"
+            >
+              <Download size={13} /> Session (.json)
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                triggerFileDownload(
+                  `aura_trials_${sessionBundle.participant_id}.csv`,
+                  exportAllToTrialsCsv([sessionBundle]),
+                  'text/csv;charset=utf-8'
+                )
+              }
+              className="h-8 text-xs"
+            >
+              <Download size={13} /> Trials (.csv)
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                triggerFileDownload(
+                  `aura_surveys_${sessionBundle.participant_id}.csv`,
+                  exportAllToSurveysCsv([sessionBundle]),
+                  'text/csv;charset=utf-8'
+                )
+              }
+              className="h-8 text-xs"
+            >
+              <Download size={13} /> Surveys (.csv)
+            </Button>
+          </div>
         </div>
       </div>
 
-      <Separator />
-
       {/* Footer Actions */}
-      <div className="flex flex-col justify-between gap-3 bg-popover/50 px-6 py-4 sm:flex-row sm:items-center">
+      <div className="flex flex-col justify-between gap-3 border-t border-border bg-popover/40 px-6 py-4 sm:flex-row sm:items-center">
         <Button
           type="button"
           variant="outline"
           onClick={onReturnToCockpit}
           className="h-9 text-sm"
         >
-          Return to Cockpit
+          Return to Simulator
         </Button>
 
         <Button

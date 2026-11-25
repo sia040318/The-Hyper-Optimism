@@ -11,18 +11,13 @@ import {
 import { ScenarioType } from '../types/threats';
 import { GazeZone } from '../types/gaze';
 import {
-  Maximize2,
   Minimize2,
   AlertTriangle,
   CheckCircle2,
   Check,
-  ShieldCheck,
-  Flame,
   Camera,
-  Activity,
   Zap,
   Navigation,
-  RotateCcw,
   Eye
 } from 'lucide-react';
 
@@ -152,7 +147,6 @@ export const GameWindow = forwardRef<GameWindowHandle, GameWindowProps>(
       }
     }));
 
-    // Stable reference for callbacks to prevent remounting GameEngine
     const callbacksRef = useRef({ onTrafficEvent, onCollisionEvent, onHUDUpdate, onThreatsUpdate });
     useEffect(() => {
       callbacksRef.current = { onTrafficEvent, onCollisionEvent, onHUDUpdate, onThreatsUpdate };
@@ -194,7 +188,6 @@ export const GameWindow = forwardRef<GameWindowHandle, GameWindowProps>(
       engine.start();
       engineRef.current = engine;
 
-      // Observe container size changes (e.g., Split View, Fullscreen toggle)
       const resizeObserver = new ResizeObserver(() => {
         engine.handleResize();
       });
@@ -208,7 +201,6 @@ export const GameWindow = forwardRef<GameWindowHandle, GameWindowProps>(
       };
     }, []);
 
-    // Clear notices after timeouts
     useEffect(() => {
       if (!clearedNotice) return;
       const t = setTimeout(() => setClearedNotice(null), 2800);
@@ -243,13 +235,11 @@ export const GameWindow = forwardRef<GameWindowHandle, GameWindowProps>(
     const renderMirrorBezel = (
       side: MirrorSide,
       zone: GazeZone,
-      label: string,
+      shortTag: string,
       keyHint: string,
       rect: { x: number; y: number; width: number; height: number },
       isRear = false
     ) => {
-      // Suppress directional visual alerts during empirical study mode so participants
-      // rely purely on 3D audio + visual mirror inspection (no flashing spoiler cues).
       const isAlert = !hideStudySpoilers && hud.activeAlert === side;
       const isFocused = driverGaze === zone;
 
@@ -259,128 +249,70 @@ export const GameWindow = forwardRef<GameWindowHandle, GameWindowProps>(
           ? '#f87171'
           : 'rgba(255, 255, 255, 0.16)';
 
-      const boxShadow = isFocused
-        ? '0 0 0 1px rgba(52, 211, 153, 0.45), inset 0 0 0 1px rgba(52, 211, 153, 0.25)'
-        : isAlert
-          ? '0 0 0 1px rgba(248, 113, 113, 0.55), inset 0 0 12px rgba(248, 113, 113, 0.22)'
-          : 'inset 0 0 0 1px rgba(255, 255, 255, 0.06)';
-
       return (
         <div
           key={side}
           onClick={() => handleMirrorClick(side, zone)}
-          title={`Click or press Key ${keyHint} to look at ${label}`}
+          title={`Look at ${shortTag} mirror (Key ${keyHint})`}
+          className="absolute z-[6] flex cursor-pointer flex-col justify-between px-2 py-1.5 transition-colors"
           style={{
-            position: 'absolute',
             left: `${rect.x * 100}%`,
             top: `${rect.y * 100}%`,
             width: `${rect.width * 100}%`,
             height: `${rect.height * 100}%`,
-            borderRadius: isRear ? '10px 10px 14px 14px' : side === 'left' ? '12px 8px 8px 12px' : '8px 12px 12px 8px',
-            border: `1.5px solid ${borderColor}`,
-            boxShadow,
-            cursor: 'pointer',
-            zIndex: 6,
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'space-between',
-            padding: '5px 8px',
-            transition: 'border-color 0.15s ease, box-shadow 0.15s ease',
-            background: 'linear-gradient(180deg, rgba(9,9,11,0.34) 0%, transparent 28%, transparent 74%, rgba(9,9,11,0.62) 100%)'
+            borderRadius: isRear
+              ? '10px 10px 14px 14px'
+              : side === 'left'
+                ? '12px 8px 8px 12px'
+                : '8px 12px 12px 8px',
+            border: `1px solid ${borderColor}`,
+            background:
+              'linear-gradient(180deg, rgba(9,9,11,0.34) 0%, transparent 25%, transparent 76%, rgba(9,9,11,0.52) 100%)'
           }}
         >
-          {/* Top Mirror Bezel Header */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          {/* Minimal Top-Left Micro Tag */}
+          <div className="flex items-center justify-between">
             <span
-              style={{
-                fontSize: '9px',
-                fontWeight: 600,
-                letterSpacing: '0.06em',
-                color: isFocused ? '#34d399' : isAlert ? '#fca5a5' : '#e4e4e7',
-                background: 'rgba(9, 9, 11, 0.82)',
-                border: '1px solid rgba(255, 255, 255, 0.08)',
-                padding: '1px 6px',
-                borderRadius: '4px',
-                fontFamily: 'var(--font-mono)'
-              }}
+              className={`rounded bg-background/80 px-1.5 py-0.5 font-mono text-[9px] font-medium tracking-[0.05em] ${
+                isFocused ? 'text-success' : isAlert ? 'text-danger' : 'text-muted-foreground'
+              }`}
             >
-              {label} [{keyHint}]
+              {shortTag} · {keyHint}
             </span>
-
-            {!hideStudySpoilers && (
-              <span
-                style={{
-                  fontSize: '9px',
-                  fontWeight: 600,
-                  letterSpacing: '0.05em',
-                  color: isFocused ? '#34d399' : isAlert ? '#f87171' : 'rgba(255,255,255,0.35)',
-                  background: 'rgba(9, 9, 11, 0.82)',
-                  border: '1px solid rgba(255, 255, 255, 0.08)',
-                  padding: '1px 5px',
-                  borderRadius: '4px',
-                  fontFamily: 'var(--font-mono)'
-                }}
-              >
-                BSM
-              </span>
-            )}
           </div>
 
-          {/* Bottom Mirror Status Pill */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span
-              style={{
-                fontSize: '9px',
-                fontWeight: 600,
-                fontFamily: 'var(--font-mono)',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '4px',
-                color: isFocused ? '#34d399' : isAlert ? '#fafafa' : '#a1a1aa',
-                background: isAlert
-                  ? 'rgba(248, 113, 113, 0.88)'
-                  : isFocused
-                    ? 'rgba(9, 9, 11, 0.88)'
-                    : 'rgba(9, 9, 11, 0.78)',
-                border: `1px solid ${isFocused ? 'rgba(52, 211, 153, 0.35)' : 'rgba(255, 255, 255, 0.08)'}`,
-                padding: '1px 6px',
-                borderRadius: '4px'
-              }}
-            >
-              {isFocused && (isAlert || isSilenced) ? (
-                <>
-                  <Check size={10} /> GAZE VERIFIED
-                </>
-              ) : isAlert ? (
-                <>
-                  <AlertTriangle size={10} /> BLIND SPOT HAZARD
-                </>
-              ) : isFocused ? (
-                <>
-                  <Eye size={10} /> GAZE ACTIVE
-                </>
-              ) : (
-                'CLEAR'
+          {/* Bottom Status Tag ONLY when focused or active alert */}
+          {(isFocused || isAlert) && (
+            <div className="flex items-center justify-between">
+              <span
+                className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[9px] font-semibold ${
+                  isAlert
+                    ? 'bg-danger/90 text-primary-foreground'
+                    : 'bg-background/85 text-success'
+                }`}
+              >
+                {isFocused && (isAlert || isSilenced) ? (
+                  <>
+                    <Check size={10} /> VERIFIED
+                  </>
+                ) : isAlert ? (
+                  <>
+                    <AlertTriangle size={10} /> HAZARD
+                  </>
+                ) : (
+                  <>
+                    <Eye size={10} /> GAZE
+                  </>
+                )}
+              </span>
+
+              {!hideStudySpoilers && isAlert && hud.threatDistanceM !== null && (
+                <span className="rounded bg-background/85 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-warning">
+                  {hud.threatDistanceM.toFixed(1)}m
+                </span>
               )}
-            </span>
-
-            {!hideStudySpoilers && isAlert && hud.threatDistanceM !== null && (
-              <span
-                style={{
-                  fontSize: '9px',
-                  fontFamily: 'var(--font-mono)',
-                  fontWeight: 600,
-                  color: '#fbbf24',
-                  background: 'rgba(9, 9, 11, 0.88)',
-                  border: '1px solid rgba(251, 191, 36, 0.25)',
-                  padding: '1px 5px',
-                  borderRadius: '4px'
-                }}
-              >
-                {hud.threatDistanceM.toFixed(1)}m
-              </span>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       );
     };
@@ -393,408 +325,86 @@ export const GameWindow = forwardRef<GameWindowHandle, GameWindowProps>(
 
     return (
       <div
-        className={className}
-        style={{
-          width: '100%',
-          height: '100%',
-          position: 'relative',
-          overflow: 'hidden',
-          background: '#060a14',
-          boxShadow: hud.collisionWarning
-            ? 'inset 0 0 65px rgba(239, 68, 68, 0.9), inset 0 0 25px rgba(239, 68, 68, 0.6)'
-            : 'none',
-          transition: 'box-shadow 0.15s ease',
-          ...style
-        }}
+        className={`relative h-full w-full overflow-hidden bg-background transition-colors ${
+          hud.collisionWarning ? 'ring-2 ring-inset ring-danger/80' : ''
+        } ${className || ''}`}
+        style={style}
       >
         {/* Three.js Canvas Container */}
-        <div ref={containerRef} style={{ width: '100%', height: '100%', position: 'absolute', inset: 0, overflow: 'hidden' }} />
+        <div ref={containerRef} className="absolute inset-0 h-full w-full overflow-hidden" />
 
-        {/* Interactive Sculpted Automotive Mirror Frames matching WebGL Scissor Viewports */}
-        {renderMirrorBezel('rear', 'REAR_MIRROR', 'REAR-VIEW MIRROR', '4', mirrorRects.rear, true)}
-        {renderMirrorBezel('left', 'LEFT_MIRROR', 'LEFT MIRROR', '1', mirrorRects.left)}
-        {renderMirrorBezel('right', 'RIGHT_MIRROR', 'RIGHT MIRROR', '3', mirrorRects.right)}
+        {/* Interactive Automotive Mirror Frames matching WebGL Scissor Viewports */}
+        {renderMirrorBezel('rear', 'REAR_MIRROR', 'REAR', '4', mirrorRects.rear, true)}
+        {renderMirrorBezel('left', 'LEFT_MIRROR', 'L', '1', mirrorRects.left)}
+        {renderMirrorBezel('right', 'RIGHT_MIRROR', 'R', '3', mirrorRects.right)}
 
-        {/* Red Collision Vignette Flash Overlay */}
+        {/* Restrained Collision Border Overlay */}
         {hud.collisionWarning && (
-          <div
-            style={{
-              position: 'absolute',
-              inset: 0,
-              pointerEvents: 'none',
-              background: 'radial-gradient(ellipse at center, transparent 45%, rgba(239, 68, 68, 0.45) 100%)',
-              zIndex: 8
-            }}
-          />
+          <div className="pointer-events-none absolute inset-0 z-[8] border-2 border-danger/70 bg-danger/10" />
         )}
 
-        {/* Top Telemetry & Controls HUD Bar (Hidden during Empirical Study runs so StudyOrchestrator top bar sits cleanly above Rear-View Mirror) */}
-        {!hideStudySpoilers && (
-        <div
-          style={{
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            right: 0,
-            padding: '10px 14px',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            pointerEvents: 'none',
-            zIndex: 12,
-            background: 'linear-gradient(180deg, rgba(9, 9, 11, 0.82) 0%, rgba(9, 9, 11, 0) 100%)'
-          }}
-        >
-          {/* Left: Speedometer, RPM, Gear & Lane */}
-          <div
-            style={{
-              background: 'rgba(17, 17, 20, 0.90)',
-              backdropFilter: 'blur(10px)',
-              border: '1px solid rgba(255, 255, 255, 0.10)',
-              borderRadius: '8px',
-              padding: '6px 12px',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '12px'
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: '5px' }}>
-              <span
-                style={{
-                  fontSize: '24px',
-                  fontWeight: 700,
-                  fontFamily: 'var(--font-mono)',
-                  fontVariantNumeric: 'tabular-nums',
-                  color: hud.speedKmh > 130 ? '#f87171' : hud.speedKmh > 110 ? '#fbbf24' : '#fafafa',
-                  lineHeight: 1
-                }}
-              >
-                {hud.speedKmh}
-              </span>
-              <span style={{ fontSize: '10px', color: '#a1a1aa', fontWeight: 600 }}>KM/H</span>
-            </div>
-
-            <div style={{ width: '1px', height: '22px', background: 'rgba(255,255,255,0.08)' }} />
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <span
-                  style={{
-                    padding: '1px 6px',
-                    borderRadius: '4px',
-                    background: 'rgba(56, 189, 248, 0.12)',
-                    border: '1px solid rgba(56, 189, 248, 0.28)',
-                    fontSize: '10px',
-                    fontWeight: 600,
-                    color: '#38bdf8',
-                    fontFamily: 'var(--font-mono)'
-                  }}
-                >
-                  {hud.gear}
-                </span>
-                <span style={{ fontSize: '10px', color: '#a1a1aa', fontFamily: 'var(--font-mono)' }}>
-                  LANE {hud.currentLane}/4
-                </span>
-              </div>
-              <div
-                style={{
-                  width: '72px',
-                  height: '3px',
-                  background: 'rgba(255,255,255,0.10)',
-                  borderRadius: '2px',
-                  overflow: 'hidden'
-                }}
-              >
-                <div
-                  style={{
-                    width: `${Math.min(100, (hud.rpm / 7500) * 100)}%`,
-                    height: '100%',
-                    background: hud.rpm > 6500 ? '#f87171' : hud.rpm > 4800 ? '#fbbf24' : '#34d399',
-                    transition: 'width 0.1s linear'
-                  }}
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Center Gaze Focus Pill */}
-          <div
-            style={{
-              background: 'rgba(17, 17, 20, 0.90)',
-              backdropFilter: 'blur(10px)',
-              border: `1px solid ${driverGaze !== 'CENTER' ? 'rgba(52, 211, 153, 0.35)' : 'rgba(255, 255, 255, 0.08)'}`,
-              borderRadius: '9999px',
-              padding: '5px 12px',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '7px',
-              fontSize: '11px',
-              fontFamily: 'var(--font-mono)',
-              fontWeight: 500,
-              color: driverGaze !== 'CENTER' ? '#34d399' : '#fafafa'
-            }}
-          >
-            <Eye size={13} color={driverGaze !== 'CENTER' ? '#34d399' : '#38bdf8'} />
-            <span>GAZE: {driverGaze}</span>
-            {isSilenced && (
-              <span
-                style={{
-                  background: 'rgba(52, 211, 153, 0.14)',
-                  color: '#34d399',
-                  padding: '1px 6px',
-                  borderRadius: '9999px',
-                  fontSize: '10px',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '3px'
-                }}
-              >
-                <Check size={10} /> SILENCED
-              </span>
-            )}
-          </div>
-
-          {/* Right: Score, AutoPilot, Camera Mode, Reset & Fullscreen */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', pointerEvents: 'auto' }}>
-            <div
-              style={{
-                background: 'rgba(17, 17, 20, 0.90)',
-                backdropFilter: 'blur(10px)',
-                border: '1px solid rgba(255, 255, 255, 0.08)',
-                borderRadius: '6px',
-                padding: '5px 10px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '10px'
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-                <ShieldCheck size={13} color="#34d399" />
-                <span style={{ fontSize: '12px', fontWeight: 600, color: '#fafafa', fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums' }}>
-                  {hud.score}
-                </span>
-              </div>
-
-              {hud.streak > 0 && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: '3px' }}>
-                  <Flame size={13} color="#fbbf24" />
-                  <span style={{ fontSize: '11px', fontWeight: 600, color: '#fbbf24', fontFamily: 'var(--font-mono)' }}>x{hud.streak}</span>
-                </div>
-              )}
-
-              {hud.damage > 0 && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                  <Activity size={13} color={hud.damage > 50 ? '#f87171' : '#fbbf24'} />
-                  <span
-                    style={{
-                      fontSize: '10px',
-                      fontWeight: 600,
-                      fontFamily: 'var(--font-mono)',
-                      color: hud.damage > 50 ? '#f87171' : '#fbbf24'
-                    }}
-                  >
-                    {hud.damage}%
-                  </span>
-                </div>
-              )}
-            </div>
-
+        {/* Sleek Floating Top-Right Strip ONLY in Fullscreen Simulator Mode */}
+        {isFullscreenMode && !hideStudySpoilers && (
+          <div className="absolute top-3 right-3 z-[12] flex items-center gap-2 rounded-md border border-border bg-background/90 px-3 py-1.5 backdrop-blur-md">
+            <span className="font-mono text-xs font-semibold tabular-nums text-foreground">
+              {hud.speedKmh} <span className="text-[10px] font-normal text-muted-foreground">km/h</span>
+            </span>
+            <span className="font-mono text-[11px] text-muted-foreground">{hud.gear}</span>
+            <span className="h-3.5 w-px bg-border" />
             <button
+              type="button"
               onClick={handleAutoPilotToggle}
-              className="btn"
-              style={{
-                padding: '6px 10px',
-                borderRadius: '6px',
-                background: hud.autoPilot ? 'rgba(52, 211, 153, 0.14)' : 'rgba(17, 17, 20, 0.90)',
-                border: `1px solid ${hud.autoPilot ? 'rgba(52, 211, 153, 0.35)' : 'rgba(255, 255, 255, 0.10)'}`,
-                color: hud.autoPilot ? '#34d399' : '#a1a1aa',
-                fontSize: '11px',
-                fontWeight: 500
-              }}
-              title="Toggle ADAS Lane-Keep Assist Auto-Steer (Spacebar)"
+              className={`inline-flex cursor-pointer items-center gap-1 rounded px-2 py-0.5 font-mono text-[10.5px] transition-colors ${
+                hud.autoPilot ? 'bg-success/15 text-success' : 'text-muted-foreground hover:text-foreground'
+              }`}
             >
-              <Navigation size={13} />
-              <span>{hud.autoPilot ? 'LKA: ON' : 'LKA: OFF'}</span>
+              <Navigation size={11} />
+              LKA
             </button>
-
             <button
+              type="button"
               onClick={handleCameraToggle}
-              className="btn"
-              style={{
-                padding: '6px 10px',
-                borderRadius: '6px',
-                background: 'rgba(17, 17, 20, 0.90)',
-                border: '1px solid rgba(255, 255, 255, 0.10)',
-                color: '#fafafa',
-                fontSize: '11px',
-                fontWeight: 500
-              }}
-              title="Cycle Camera View: Cockpit / Chase / Hood (Key C)"
+              className="inline-flex cursor-pointer items-center gap-1 rounded px-2 py-0.5 font-mono text-[10.5px] capitalize text-muted-foreground transition-colors hover:text-foreground"
             >
-              <Camera size={13} color="#38bdf8" />
-              <span>
-                {hud.cameraMode === 'cockpit'
-                  ? 'Cockpit'
-                  : hud.cameraMode === 'chase'
-                    ? 'Chase'
-                    : 'Hood'}
-              </span>
+              <Camera size={11} />
+              {hud.cameraMode}
             </button>
-
-            <button
-              onClick={() => engineRef.current?.reset()}
-              className="btn"
-              style={{
-                padding: '6px 8px',
-                borderRadius: '6px',
-                background: 'rgba(17, 17, 20, 0.90)',
-                border: '1px solid rgba(255, 255, 255, 0.10)',
-                color: '#a1a1aa'
-              }}
-              title="Reset Highway Traffic & Score"
-            >
-              <RotateCcw size={13} />
-            </button>
-
             {onToggleFullscreen && (
               <button
+                type="button"
                 onClick={onToggleFullscreen}
-                className="btn"
-                style={{
-                  padding: '6px 8px',
-                  borderRadius: '6px',
-                  background: 'rgba(17, 17, 20, 0.90)',
-                  border: '1px solid rgba(255, 255, 255, 0.10)',
-                  color: '#fafafa'
-                }}
-                title={isFullscreenMode ? 'Exit Fullscreen (Esc)' : 'Expand Fullscreen Driving Mode'}
+                className="inline-flex cursor-pointer items-center justify-center rounded p-1 text-foreground hover:bg-secondary"
+                title="Exit Fullscreen (Esc)"
               >
-                {isFullscreenMode ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+                <Minimize2 size={13} />
               </button>
             )}
           </div>
-        </div>
         )}
 
-        {/* Center AR-HUD Alert / Reaction Banner (Hidden during blind empirical study blocks to avoid directional spoilers) */}
-        {!hideStudySpoilers && (
-          <div
-            style={{
-              position: 'absolute',
-              top: '28%',
-              left: '50%',
-              transform: 'translateX(-50%)',
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              gap: '6px',
-              pointerEvents: 'none',
-              zIndex: 11
-            }}
-          >
+        {/* Center AR-HUD Alert / Reaction Banner */}
+        {!hideStudySpoilers && (hud.activeAlert || collisionNotice || clearedNotice) && (
+          <div className="pointer-events-none absolute top-[28%] left-1/2 z-[11] flex -translate-x-1/2 flex-col items-center">
             {hud.activeAlert ? (
-              <div
-                style={{
-                  background: 'rgba(17, 17, 20, 0.94)',
-                  border: '1px solid rgba(248, 113, 113, 0.45)',
-                  backdropFilter: 'blur(8px)',
-                  color: '#fafafa',
-                  padding: '6px 14px',
-                  borderRadius: '8px',
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  whiteSpace: 'nowrap'
-                }}
-              >
-                <AlertTriangle size={14} color="#f87171" />
+              <div className="flex items-center gap-2 rounded-md border border-danger/45 bg-background/92 px-3 py-1.5 text-xs font-medium whitespace-nowrap text-foreground backdrop-blur-md">
+                <AlertTriangle size={13} className="text-danger" />
                 <span>
-                  {hud.activeAlert === 'left' && 'Left Blind Spot Hazard — Look Left (Key 1 or Click Mirror)'}
-                  {hud.activeAlert === 'right' && 'Right Blind Spot Hazard — Look Right (Key 3 or Click Mirror)'}
-                  {hud.activeAlert === 'rear' && 'Fast Tailgater Behind — Check Rear Mirror (Key 4 or Click)'}
+                  {hud.activeAlert === 'left' && 'Left Blind Spot — Look Left [1]'}
+                  {hud.activeAlert === 'right' && 'Right Blind Spot — Look Right [3]'}
+                  {hud.activeAlert === 'rear' && 'Rear Tailgater — Check Rear [4]'}
                 </span>
               </div>
             ) : collisionNotice ? (
-              <div
-                style={{
-                  background: 'rgba(17, 17, 20, 0.94)',
-                  border: '1px solid rgba(248, 113, 113, 0.45)',
-                  color: '#fafafa',
-                  padding: '6px 14px',
-                  borderRadius: '6px',
-                  fontSize: '11px',
-                  fontWeight: 600,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '7px'
-                }}
-              >
-                <Zap size={14} color="#fbbf24" />
+              <div className="flex items-center gap-1.5 rounded-md border border-danger/45 bg-background/92 px-3 py-1.5 text-[11px] font-medium text-foreground">
+                <Zap size={13} className="text-warning" />
                 <span>{collisionNotice}</span>
               </div>
-            ) : clearedNotice ? (
-              <div
-                style={{
-                  background: 'rgba(17, 17, 20, 0.94)',
-                  border: '1px solid rgba(52, 211, 153, 0.4)',
-                  color: '#fafafa',
-                  padding: '6px 14px',
-                  borderRadius: '6px',
-                  fontSize: '11px',
-                  fontWeight: 600,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '7px'
-                }}
-              >
-                <CheckCircle2 size={14} color="#34d399" />
+            ) : (
+              <div className="flex items-center gap-1.5 rounded-md border border-success/40 bg-background/92 px-3 py-1.5 text-[11px] font-medium text-foreground">
+                <CheckCircle2 size={13} className="text-success" />
                 <span>{clearedNotice}</span>
               </div>
-            ) : null}
-          </div>
-        )}
-
-        {/* Bottom Driving & Gaze Controls Bar (Hidden in Empirical Study Mode) */}
-        {!hideStudySpoilers && (
-          <div
-            style={{
-              position: 'absolute',
-              bottom: '8px',
-              left: '50%',
-              transform: 'translateX(-50%)',
-              background: 'rgba(17, 17, 20, 0.90)',
-              backdropFilter: 'blur(10px)',
-              border: '1px solid rgba(255, 255, 255, 0.08)',
-              borderRadius: '9999px',
-              padding: '5px 14px',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '10px',
-              fontSize: '10px',
-              fontFamily: 'var(--font-mono)',
-              color: '#a1a1aa',
-              pointerEvents: 'none',
-              whiteSpace: 'nowrap',
-              zIndex: 10
-            }}
-          >
-            <span>
-              <strong style={{ color: '#fafafa' }}>W/A/S/D</strong> Drive
-            </span>
-            <span style={{ opacity: 0.35 }}>|</span>
-            <span>
-              <strong style={{ color: '#38bdf8' }}>Space</strong> LKA
-            </span>
-            <span style={{ opacity: 0.35 }}>|</span>
-            <span>
-              <strong style={{ color: '#38bdf8' }}>C</strong> {hud.cameraMode.toUpperCase()}
-            </span>
-            <span style={{ opacity: 0.35 }}>|</span>
-            <span style={{ color: '#34d399' }}>
-              <strong>1/2/3/4</strong> or <strong>Click Mirror</strong> Gaze Sim
-            </span>
+            )}
           </div>
         )}
       </div>

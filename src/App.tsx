@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { HeaderHUD } from './components/HeaderHUD';
+import { HeaderHUD, WorkspaceMode } from './components/HeaderHUD';
 import { CockpitHUD } from './components/CockpitHUD';
 import { RadarCanvas } from './components/RadarCanvas';
 import { AudioControlPanel } from './components/AudioControlPanel';
@@ -20,7 +20,7 @@ import { ThreatObstacle, ScenarioType, ProxyTarget } from './types/threats';
 import { GazeZone, HeadPose, InputMode } from './types/gaze';
 import { PanningModel, SoundType } from './types/audio';
 import { getScenarioThreats, createThreat } from './utils/threatScenarios';
-import { Car, Columns2, Radar, Volume2, VolumeX } from 'lucide-react';
+import { Maximize2, RotateCcw, Volume2, VolumeX } from 'lucide-react';
 
 export const App: React.FC = () => {
   // Services (singletons stored in useMemo)
@@ -43,15 +43,33 @@ export const App: React.FC = () => {
   const [panningModel, setPanningModel] = useState<PanningModel>('HRTF');
   const [soundType, setSoundType] = useState<SoundType>('chime');
 
-  // Empirical Study Orchestrator & Hidden Admin Portal Routing
+  const [hudStats, setHudStats] = useState<
+    Pick<HUDStats, 'speedKmh' | 'gear' | 'autoPilot' | 'cameraMode' | 'score' | 'damage'>
+  >({
+    speedKmh: 100,
+    gear: 'D5',
+    autoPilot: false,
+    cameraMode: 'cockpit',
+    score: 0,
+    damage: 0
+  });
+
+  // Empirical Study Orchestrator & Admin Portal Routing
   const initialQuery = useMemo(() => {
     const params = new URLSearchParams(window.location.search);
     const studyParam = params.get('study');
+    const tokenParam = params.get('token');
     const pidParam = params.get('pid');
     const adminParam = params.get('admin');
+    const normalizedStudy = studyParam?.trim().toLowerCase();
+    const isBooleanStudyFlag =
+      normalizedStudy === '1' ||
+      normalizedStudy === 'true' ||
+      normalizedStudy === 'yes' ||
+      normalizedStudy === 'start';
     return {
       openStudy: Boolean(studyParam),
-      passcode: studyParam || undefined,
+      passcode: tokenParam || (studyParam && !isBooleanStudyFlag ? studyParam : undefined),
       pid: pidParam || undefined,
       openAdmin: adminParam === '1' || adminParam === 'true'
     };
@@ -63,6 +81,7 @@ export const App: React.FC = () => {
   const [stageView, setStageView] = useState<'3D_GAME' | '2D_RADAR' | 'SPLIT'>('3D_GAME');
   const [isGameFullscreen, setIsGameFullscreen] = useState(false);
   const gameWindowRef = useRef<GameWindowHandle>(null);
+  const manualGazeOverrideUntilRef = useRef<number>(0);
 
   const primaryThreat = threats[0] || null;
 
@@ -72,14 +91,16 @@ export const App: React.FC = () => {
     carlaBridge.start();
 
     const unsubscribeInBrowser = inBrowserVision.subscribe((msg) => {
-      setCurrentGaze(msg.gaze_zone);
       setDwellTimeMs(msg.dwell_time_ms);
       setHeadPose(msg.head_pose);
       setInputMode('IN_BROWSER_WEBCAM');
       setIrisRatio(msg.iris_ratio ?? null);
 
       audioEngine.updateHeadOrientation(msg.head_pose);
-      audioEngine.setGazeZone(msg.gaze_zone);
+      if (Date.now() >= manualGazeOverrideUntilRef.current) {
+        setCurrentGaze(msg.gaze_zone);
+        audioEngine.setGazeZone(msg.gaze_zone);
+      }
     });
 
     const unsubscribeCv = cvBridge.subscribe((msg, mode) => {
@@ -159,6 +180,23 @@ export const App: React.FC = () => {
   const handleHUDUpdate = useCallback(
     (stats: HUDStats) => {
       audioEngine.setAmbientSpeed(stats.speedKmh);
+      setHudStats((prev) =>
+        prev.speedKmh === stats.speedKmh &&
+        prev.gear === stats.gear &&
+        prev.autoPilot === stats.autoPilot &&
+        prev.cameraMode === stats.cameraMode &&
+        prev.score === stats.score &&
+        prev.damage === stats.damage
+          ? prev
+          : {
+              speedKmh: stats.speedKmh,
+              gear: stats.gear,
+              autoPilot: stats.autoPilot,
+              cameraMode: stats.cameraMode,
+              score: stats.score,
+              damage: stats.damage
+            }
+      );
     },
     [audioEngine]
   );
@@ -330,6 +368,7 @@ export const App: React.FC = () => {
       if (!inBrowserVision.getIsRunning()) {
         cvBridge.simulateGaze(zone);
       } else if (force) {
+        manualGazeOverrideUntilRef.current = Date.now() + 1200;
         setCurrentGaze(zone);
         audioEngine.setGazeZone(zone);
       }
@@ -337,26 +376,46 @@ export const App: React.FC = () => {
     [cvBridge, audioEngine]
   );
 
+  const activeWorkspace: WorkspaceMode = isAdminOpen
+    ? 'ADMIN'
+    : isOrchestratorOpen
+      ? 'STUDY'
+      : 'SIMULATOR';
+
+  const handleSelectWorkspace = (mode: WorkspaceMode) => {
+    if (mode === 'SIMULATOR') {
+      setIsAdminOpen(false);
+      setIsOrchestratorOpen(false);
+      setStudyVisualMode('OFF');
+    } else if (mode === 'STUDY') {
+      setIsAdminOpen(false);
+      setIsOrchestratorOpen(true);
+    } else {
+      setIsOrchestratorOpen(false);
+      setStudyVisualMode('OFF');
+      setIsAdminOpen(true);
+    }
+  };
+
   const isSilenced = audioEngine.getIsCancelled();
   const isStudyHighwayActive = isOrchestratorOpen && studyVisualMode !== 'OFF';
   const showGameView = stageView === '3D_GAME' || stageView === 'SPLIT' || isGameFullscreen || isStudyHighwayActive;
 
   return (
-    <div className="app-container">
+    <div className="flex min-h-dvh flex-col bg-background text-foreground lg:h-dvh lg:overflow-hidden">
       <HeaderHUD
+        activeWorkspace={activeWorkspace}
+        onSelectWorkspace={handleSelectWorkspace}
         isAudioActive={isAudioActive}
         onToggleAudio={handleToggleAudio}
         cvMode={inputMode}
         isCvConnected={isCvConnected}
-        isCarlaConnected={isCarlaConnected}
-        onOpenStudy={() => setIsOrchestratorOpen(true)}
-        onLaunchGame={() => setIsGameFullscreen(true)}
       />
 
-      {/* 3-Column Cockpit Workspace */}
-      <main className="cockpit-main">
-        {/* Column 1: Audio Engine & Traffic Scenarios */}
-        <aside className="side-column">
+      {/* Edge-to-Edge 3-Pane Studio Workspace */}
+      <main className="grid min-h-0 flex-1 grid-cols-1 divide-y divide-border bg-background lg:grid-cols-[264px_minmax(0,1fr)_276px] lg:divide-y-0">
+        {/* Left Acoustic & Scenario Rail */}
+        <aside className="order-2 flex min-h-0 flex-col divide-y divide-border border-border bg-card/40 lg:order-1 lg:overflow-y-auto lg:border-r">
           <AudioControlPanel
             isAudioActive={isAudioActive}
             onToggleAudio={handleToggleAudio}
@@ -369,78 +428,109 @@ export const App: React.FC = () => {
             onTestDirection={handleTestDirection}
           />
 
-          <div className="rounded-[10px] border border-border bg-card p-4">
-            <ScenarioPanel
-              currentScenario={currentScenario}
-              onSelectScenario={handleSelectScenario}
-            />
-          </div>
+          <ScenarioPanel
+            currentScenario={currentScenario}
+            onSelectScenario={handleSelectScenario}
+          />
         </aside>
 
-        {/* Column 2: Center Cockpit Stage */}
-        <section className="flex min-h-[420px] flex-col gap-2.5 overflow-hidden rounded-[10px] border border-border bg-card p-3">
-          {/* Stage View Switcher Toolbar */}
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-popover/60 px-3 py-1.5">
-            <div className="flex items-center gap-2">
-              <span className="size-2 rounded-full bg-[#38bdf8]" />
-              <span className="font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-muted-foreground">
-                Virtual Cockpit Viewport
-              </span>
+        {/* Center Stage: 3D Driving Viewport & 2D Radar */}
+        <section className="order-1 flex min-h-[440px] min-w-0 flex-col bg-background lg:order-2 lg:min-h-0">
+          {/* Stage Subbar */}
+          <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border bg-card/60 px-3.5">
+            <div className="inline-flex rounded-md border border-border bg-background p-0.5">
+              {[
+                { id: '3D_GAME' as const, label: 'Cockpit' },
+                { id: 'SPLIT' as const, label: 'Split' },
+                { id: '2D_RADAR' as const, label: '2D Radar' }
+              ].map((v) => (
+                <button
+                  key={v.id}
+                  type="button"
+                  onClick={() => {
+                    setStageView(v.id);
+                    if (v.id === '2D_RADAR') {
+                      setThreats(getScenarioThreats(currentScenario));
+                    }
+                  }}
+                  className={`cursor-pointer rounded-[4px] px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
+                    stageView === v.id
+                      ? 'bg-secondary text-foreground'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {v.label}
+                </button>
+              ))}
             </div>
 
-            <div className="inline-flex gap-1 rounded-md border border-border bg-background p-0.5">
+            <div className="flex items-center gap-2">
+              <div className="hidden items-center gap-2 font-mono text-[11px] tabular-nums text-muted-foreground sm:flex">
+                <span className="font-semibold text-foreground">{hudStats.speedKmh}</span>
+                <span>km/h</span>
+                <span className="text-tertiary">·</span>
+                <span>{hudStats.gear}</span>
+              </div>
+
+              <span className="hidden h-3.5 w-px bg-border sm:block" />
+
               <button
                 type="button"
-                onClick={() => setStageView('3D_GAME')}
-                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-[4px] px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                  stageView === '3D_GAME'
-                    ? 'bg-secondary text-foreground'
-                    : 'text-muted-foreground hover:text-foreground'
+                onClick={() => gameWindowRef.current?.toggleAutoPilot()}
+                className={`cursor-pointer rounded-md border px-2 py-1 font-mono text-[10.5px] font-medium transition-colors ${
+                  hudStats.autoPilot
+                    ? 'border-success/35 bg-success/10 text-success'
+                    : 'border-border bg-card text-muted-foreground hover:border-border-strong hover:text-foreground'
                 }`}
+                title="Toggle Lane-Keep Autopilot (Spacebar)"
               >
-                <Car size={12} /> 3D Cockpit
+                LKA {hudStats.autoPilot ? 'ON' : 'OFF'}
               </button>
+
               <button
                 type="button"
-                onClick={() => setStageView('SPLIT')}
-                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-[4px] px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                  stageView === 'SPLIT'
-                    ? 'bg-secondary text-foreground'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
+                onClick={() => gameWindowRef.current?.toggleCameraMode()}
+                className="hidden cursor-pointer rounded-md border border-border bg-card px-2 py-1 font-mono text-[10.5px] font-medium capitalize text-muted-foreground transition-colors hover:border-border-strong hover:text-foreground sm:inline-flex"
+                title="Cycle Camera View (Key C)"
               >
-                <Columns2 size={12} /> Split
+                {hudStats.cameraMode}
               </button>
+
               <button
                 type="button"
-                onClick={() => {
-                  setStageView('2D_RADAR');
-                  setThreats(getScenarioThreats(currentScenario));
-                }}
-                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-[4px] px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                  stageView === '2D_RADAR'
-                    ? 'bg-secondary text-foreground'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
+                onClick={() => gameWindowRef.current?.reset()}
+                className="inline-flex size-7 cursor-pointer items-center justify-center rounded-md border border-border bg-card text-muted-foreground transition-colors hover:border-border-strong hover:text-foreground"
+                title="Reset Highway Simulation"
               >
-                <Radar size={12} /> 2D Radar
+                <RotateCcw size={12} />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsGameFullscreen(true)}
+                className="inline-flex size-7 cursor-pointer items-center justify-center rounded-md border border-border bg-card text-muted-foreground transition-colors hover:border-border-strong hover:text-foreground"
+                title="Fullscreen Simulator"
+              >
+                <Maximize2 size={12} />
               </button>
             </div>
           </div>
 
-          <CockpitHUD
-            currentGaze={currentGaze}
-            activeTarget={primaryThreat ? primaryThreat.proxyTarget : null}
-            isSilenced={isSilenced}
-            onSelectGaze={handleSimulateGaze}
-          />
+          {stageView === '2D_RADAR' && (
+            <CockpitHUD
+              currentGaze={currentGaze}
+              activeTarget={primaryThreat ? primaryThreat.proxyTarget : null}
+              isSilenced={isSilenced}
+              onSelectGaze={handleSimulateGaze}
+            />
+          )}
 
           {/* Single Persistent 3D Game Window */}
           <div
             className={
               isGameFullscreen || isStudyHighwayActive
                 ? 'fixed inset-0 z-[9998] flex flex-col bg-background'
-                : 'relative w-full overflow-hidden rounded-[10px] border border-border bg-background'
+                : 'relative min-h-[360px] w-full flex-1 overflow-hidden bg-background'
             }
             style={
               isGameFullscreen || isStudyHighwayActive
@@ -448,18 +538,15 @@ export const App: React.FC = () => {
                 : {
                     display: showGameView ? 'flex' : 'none',
                     flex: stageView === 'SPLIT' ? 1.25 : 1,
-                    minHeight: stageView === 'SPLIT' ? '220px' : '300px'
+                    minHeight: stageView === 'SPLIT' ? '220px' : '360px'
                   }
             }
           >
             {isGameFullscreen && !isStudyHighwayActive && (
-              <div className="absolute bottom-11 left-1/2 z-[25] flex -translate-x-1/2 flex-wrap items-center gap-1.5 rounded-lg border border-white/[0.10] bg-[#111114]/92 px-3 py-1.5 backdrop-blur-md">
-                <span className="mr-1 font-mono text-[10px] uppercase tracking-[0.06em] text-muted-foreground">
-                  Scenario:
-                </span>
+              <div className="absolute bottom-4 left-1/2 z-[25] flex -translate-x-1/2 flex-wrap items-center gap-1.5 rounded-md border border-border bg-background/90 px-3 py-1.5 backdrop-blur-md">
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="ghost"
                   size="xs"
                   onClick={() => handleSelectScenario('BLIND_SPOT_LEFT')}
                 >
@@ -467,7 +554,7 @@ export const App: React.FC = () => {
                 </Button>
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="ghost"
                   size="xs"
                   onClick={() => handleSelectScenario('BLIND_SPOT_RIGHT')}
                 >
@@ -475,7 +562,7 @@ export const App: React.FC = () => {
                 </Button>
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="ghost"
                   size="xs"
                   onClick={() => handleSelectScenario('REAR_TAILGATER')}
                 >
@@ -483,19 +570,19 @@ export const App: React.FC = () => {
                 </Button>
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="ghost"
                   size="xs"
                   onClick={() => handleSelectScenario('FRONT_CUT_IN')}
                 >
                   Front Cut-In
                 </Button>
-                <div className="mx-1 h-4 w-px bg-white/[0.10]" />
+                <div className="mx-1 h-4 w-px bg-border" />
                 <Button
                   type="button"
                   variant={isAudioActive ? 'outline' : 'destructive'}
                   size="xs"
                   onClick={handleToggleAudio}
-                  className={isAudioActive ? 'border-[#34d399]/40 text-[#34d399]' : ''}
+                  className={isAudioActive ? 'border-success/40 text-success' : ''}
                 >
                   {isAudioActive ? <Volume2 size={12} /> : <VolumeX size={12} />}
                   {isAudioActive ? 'Audio On' : 'Enable Audio'}
@@ -518,7 +605,7 @@ export const App: React.FC = () => {
           </div>
 
           {(stageView === '2D_RADAR' || stageView === 'SPLIT') && (
-            <div className="flex min-h-[200px] w-full flex-1">
+            <div className="flex min-h-[220px] w-full flex-1 border-t border-border">
               <RadarCanvas
                 threats={threats}
                 currentGaze={currentGaze}
@@ -529,8 +616,8 @@ export const App: React.FC = () => {
           )}
         </section>
 
-        {/* Column 3: Telemetry & Driver Vision */}
-        <aside className="side-column">
+        {/* Right Optical Gaze & Telemetry Rail */}
+        <aside className="order-3 flex min-h-0 flex-col divide-y divide-border border-border bg-card/40 lg:overflow-y-auto lg:border-l">
           <DriverCameraPIP
             currentGaze={currentGaze}
             headPose={headPose}
@@ -546,6 +633,7 @@ export const App: React.FC = () => {
             headPose={headPose}
             inputMode={inputMode}
             isCvConnected={isCvConnected}
+            isCarlaConnected={isCarlaConnected}
             irisRatio={irisRatio}
             onSimulateGaze={handleSimulateGaze}
           />
@@ -571,7 +659,7 @@ export const App: React.FC = () => {
         onStudyVisualModeChange={setStudyVisualMode}
       />
 
-      {/* Hidden Researcher Admin Portal (?admin=1 or Ctrl+Shift+A) */}
+      {/* Researcher Analytics & Excel Export Portal */}
       <AdminDashboard
         isOpen={isAdminOpen}
         onClose={() => setIsAdminOpen(false)}

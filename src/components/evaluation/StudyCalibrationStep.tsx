@@ -7,19 +7,21 @@ import {
   STUDY_PARAMETERS
 } from '../../config/studyConfig';
 import { GazeZone, InBrowserVisionDiagnostics } from '../../types/gaze';
-import { StudySessionBundle, isValidParticipantId } from '../../services/StudyTelemetryService';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Input } from '@/components/ui/input';
-import { Separator } from '@/components/ui/separator';
 import {
-  Activity,
+  StudySessionBundle,
+  isValidParticipantId,
+  normalizeParticipantId
+} from '../../services/StudyTelemetryService';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import {
   Camera,
+  Check,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Circle,
   Crosshair,
-  Eye,
-  Headphones,
   Keyboard,
   Play,
   RotateCcw,
@@ -118,11 +120,14 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
 }) => {
   const [showResearcherOptions, setShowResearcherOptions] = useState(false);
 
-  const pidValid = isValidParticipantId(participantId);
+  const normalizedPid = normalizeParticipantId(participantId);
+  const pidValid = isValidParticipantId(normalizedPid);
+  const showNormalizedHint = pidValid && participantId.trim().toUpperCase() !== normalizedPid;
   const fps = visionDiag?.fps ?? 0;
   const fpsOk = fps >= STUDY_PARAMETERS.minRequiredWebcamFps;
   const readinessOk = (practiceKeyDone && practiceGazeDone) || practiceSkipped;
   const trackingReady = trackingMode === 'SIMULATION' || isWebcamRunning;
+  const cloudConfigured = Boolean(STUDY_PARAMETERS.apiBaseUrl);
 
   const missingSteps: string[] = [];
   if (!pidValid) missingSteps.push('valid Participant ID');
@@ -137,20 +142,20 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
       transition={{ type: 'spring', stiffness: 420, damping: 36, mass: 0.8 }}
       className="mx-auto my-auto flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-[14px] border border-border bg-card"
     >
-      {/* Header */}
-      <div className="flex items-center justify-between gap-4 border-b border-border bg-popover/50 px-6 py-5">
-        <div className="flex items-center gap-3">
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-md border border-border bg-secondary">
-            <Activity size={16} strokeWidth={1.75} className="text-[#38bdf8]" />
+      {/* Clean Editorial Header */}
+      <div className="flex items-start justify-between gap-4 border-b border-border px-6 py-5">
+        <div>
+          <div className="flex items-center gap-2.5 font-mono text-[10.5px] uppercase tracking-[0.08em] text-tertiary">
+            <span>STEP 00 / CALIBRATION</span>
+            <span>·</span>
+            <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+              <span className={`size-1.5 rounded-full ${cloudConfigured ? 'bg-success' : 'bg-warning'}`} />
+              {cloudConfigured ? 'AWS Sync Ready' : 'Local Only'}
+            </span>
           </div>
-          <div>
-            <div className="font-mono text-[11px] uppercase tracking-[0.08em] text-[#38bdf8]">
-              KNU HCI Lab • Empirical Evaluation
-            </div>
-            <h1 className="mt-0.5 font-heading text-xl font-semibold tracking-[-0.025em] text-foreground">
-              Step 0 — Hardware & Gaze Calibration
-            </h1>
-          </div>
+          <h1 className="mt-1 font-heading text-xl font-semibold tracking-[-0.03em] text-foreground">
+            Hardware &amp; Gaze Calibration
+          </h1>
         </div>
 
         <Button
@@ -158,25 +163,25 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
           variant="ghost"
           size="icon-sm"
           onClick={onClose}
-          title="Return to Cockpit"
+          title="Return to Simulator"
         >
           <X size={16} strokeWidth={1.75} />
         </Button>
       </div>
 
-      {/* Scrollable Body */}
-      <div className="flex-1 space-y-5 overflow-y-auto p-6">
-        {/* Participant ID Row */}
-        <div className="rounded-[10px] border border-border bg-[#09090b]/60 p-4">
+      {/* Hairline-Divided Scrollable Body */}
+      <div className="flex-1 divide-y divide-border overflow-y-auto px-6">
+        {/* Participant Row */}
+        <div className="py-5">
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
             <div className="flex-1 space-y-1.5">
               <label
                 htmlFor="study-participant-id"
-                className="block font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground"
+                className="block font-mono text-[10px] uppercase tracking-[0.08em] text-tertiary"
               >
                 Participant ID (e.g. P_01 or type 1)
               </label>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Input
                   id="study-participant-id"
                   type="text"
@@ -184,10 +189,13 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
                   onChange={(e) => onParticipantIdChange(e.target.value)}
                   onBlur={onNormalizeParticipantId}
                   placeholder="P_01"
-                  className={`h-9 max-w-[180px] font-mono text-sm font-semibold ${
-                    !pidValid ? 'border-[#f87171]/60' : ''
+                  className={`h-9 max-w-[170px] font-mono text-sm font-semibold ${
+                    !pidValid ? 'border-danger/60' : ''
                   }`}
                 />
+                {showNormalizedHint && (
+                  <span className="font-mono text-xs text-brand">→ {normalizedPid}</span>
+                )}
                 <Button
                   type="button"
                   variant="outline"
@@ -199,28 +207,23 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
                 </Button>
               </div>
               {!pidValid && (
-                <p className="text-xs text-[#f87171]">
-                  Format must be P_00 through P_999 (typing a number auto-formats on blur).
+                <p className="text-xs text-danger">
+                  Format must be P_00 through P_999 (or type a number such as 1).
                 </p>
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="outline" className="font-mono text-[11px] text-muted-foreground">
-                Part 1: {STUDY_PARAMETERS.part1TrialsPerCondition}×3 trials
-              </Badge>
-              <Badge variant="outline" className="font-mono text-[11px] text-muted-foreground">
-                Part 2: {STUDY_PARAMETERS.part2TrialsPerCondition}×2 trials
-              </Badge>
+            <div className="font-mono text-[11px] tabular-nums text-muted-foreground">
+              Part 1: {STUDY_PARAMETERS.part1TrialsPerCondition}×3 · Part 2:{' '}
+              {STUDY_PARAMETERS.part2TrialsPerCondition}×2 trials
             </div>
           </div>
 
-          {/* Duplicate / Resume Notice */}
-          {existingSession && participantId.trim().toUpperCase() !== 'P_00' && (
-            <div className="mt-3 flex flex-col justify-between gap-2 rounded-md border border-[#fbbf24]/30 bg-[#fbbf24]/10 px-3 py-2.5 text-xs sm:flex-row sm:items-center">
-              <span className="text-[#fafafa]">
+          {existingSession && normalizedPid !== 'P_00' && (
+            <div className="mt-3 flex flex-col justify-between gap-2 rounded-md border border-warning/35 bg-warning/10 px-3 py-2 text-xs sm:flex-row sm:items-center">
+              <span className="text-foreground">
                 Local session exists for <strong className="font-mono">{existingSession.participant_id}</strong>{' '}
-                ({existingSession.completed_blocks.length}/5 blocks completed).
+                ({existingSession.completed_blocks.length}/5 blocks).
               </span>
               <div className="flex items-center gap-2">
                 <Button
@@ -228,7 +231,7 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
                   variant="outline"
                   size="xs"
                   onClick={onResumeExistingSession}
-                  className="border-[#fbbf24]/40 bg-card text-foreground"
+                  className="border-warning/40 bg-card text-foreground"
                 >
                   Resume Progress
                 </Button>
@@ -246,39 +249,31 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
           )}
         </div>
 
-        {/* Asymmetric 2-Card Calibration Grid */}
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
-          {/* Card 1: Audio & Stereo Headphone Check (5 cols) */}
-          <div
-            className={`flex flex-col justify-between gap-4 rounded-[10px] border bg-[#09090b]/60 p-4 md:col-span-5 ${
-              stereoVerified ? 'border-[#34d399]/35' : 'border-border'
-            }`}
-          >
-            <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-sm font-medium text-foreground">
-                  <Headphones size={15} strokeWidth={1.75} className="text-[#38bdf8]" />
-                  <span>1. Stereo & Volume</span>
-                </div>
+        {/* Asymmetric 2-Column Audio & Gaze Calibration */}
+        <div className="grid grid-cols-1 gap-6 py-5 md:grid-cols-12">
+          {/* 01 · AUDIO (5 cols) */}
+          <div className="flex flex-col justify-between gap-4 md:col-span-5">
+            <div className="space-y-3.5">
+              <div className="flex items-center justify-between">
+                <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-tertiary">
+                  01 · Audio Output
+                </span>
                 {stereoVerified && (
-                  <Badge
-                    variant="outline"
-                    className="border-[#34d399]/35 bg-[#34d399]/10 font-mono text-[10px] text-[#34d399]"
-                  >
+                  <span className="inline-flex items-center gap-1 font-mono text-[10.5px] text-success">
+                    <span className="size-1.5 rounded-full bg-success" />
                     Verified
-                  </Badge>
+                  </span>
                 )}
               </div>
 
               <div className="truncate font-mono text-[11px] text-muted-foreground" title={audioOutputLabel}>
-                Output: {audioOutputLabel}
+                {audioOutputLabel}
               </div>
 
-              {/* Volume Control */}
-              <div className="space-y-1.5 rounded-md border border-border bg-card p-3">
-                <div className="flex items-center justify-between font-mono text-[11px]">
-                  <span className="text-muted-foreground">COMFORT VOLUME</span>
-                  <span className="font-semibold tabular-nums text-foreground">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-muted-foreground">Comfort Level</span>
+                  <span className="font-mono text-[11px] tabular-nums text-foreground">
                     {Math.round(volume * 100)}%
                   </span>
                 </div>
@@ -289,68 +284,69 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
                   max={100}
                   value={Math.round(volume * 100)}
                   onChange={(e) => onVolumeChange(parseInt(e.target.value, 10) / 100)}
-                  className="h-1.5 w-full cursor-pointer accent-[#38bdf8]"
+                  className="aura-range w-full"
                 />
               </div>
 
-              {/* Left / Right Channel Test */}
-              <div className="grid grid-cols-2 gap-2">
-                <Button
+              <div className="grid grid-cols-2 divide-x divide-border overflow-hidden rounded-md border border-border bg-background/50">
+                <button
                   type="button"
-                  variant="outline"
                   onClick={() => onTestEar('LEFT')}
-                  className={`h-9 text-xs ${
-                    leftEarTested ? 'border-[#38bdf8]/45 bg-[#38bdf8]/10 text-foreground' : ''
+                  className={`inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 text-xs transition-colors ${
+                    leftEarTested
+                      ? 'bg-secondary font-medium text-foreground'
+                      : 'text-muted-foreground hover:bg-secondary/60 hover:text-foreground'
                   }`}
                 >
-                  <Volume2 size={14} strokeWidth={1.75} />
+                  <Volume2 size={13} strokeWidth={1.75} className={leftEarTested ? 'text-success' : ''} />
                   {leftEarTested ? 'Left OK' : 'Test Left'}
-                </Button>
-                <Button
+                </button>
+                <button
                   type="button"
-                  variant="outline"
                   onClick={() => onTestEar('RIGHT')}
-                  className={`h-9 text-xs ${
-                    rightEarTested ? 'border-[#38bdf8]/45 bg-[#38bdf8]/10 text-foreground' : ''
+                  className={`inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 text-xs transition-colors ${
+                    rightEarTested
+                      ? 'bg-secondary font-medium text-foreground'
+                      : 'text-muted-foreground hover:bg-secondary/60 hover:text-foreground'
                   }`}
                 >
-                  <Volume2 size={14} strokeWidth={1.75} />
+                  <Volume2 size={13} strokeWidth={1.75} className={rightEarTested ? 'text-success' : ''} />
                   {rightEarTested ? 'Right OK' : 'Test Right'}
-                </Button>
+                </button>
               </div>
             </div>
 
-            <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
-              <input
-                type="checkbox"
-                checked={stereoVerified}
-                onChange={(e) => onToggleStereoOverride(e.target.checked)}
-                className="accent-[#38bdf8]"
-              />
+            <button
+              type="button"
+              onClick={() => onToggleStereoOverride(!stereoVerified)}
+              aria-pressed={stereoVerified}
+              className="flex cursor-pointer items-center gap-2 text-left text-xs text-muted-foreground hover:text-foreground"
+            >
+              <span
+                className={`flex size-4 shrink-0 items-center justify-center rounded border transition-colors ${
+                  stereoVerified
+                    ? 'border-success/50 bg-success/15 text-success'
+                    : 'border-border-strong bg-background text-transparent'
+                }`}
+              >
+                <Check size={11} strokeWidth={2.2} />
+              </span>
               <span>Stereo L/R channels verified clearly</span>
-            </label>
+            </button>
           </div>
 
-          {/* Card 2: Gaze Tracking & Inline Calibration (7 cols) */}
-          <div
-            className={`flex flex-col justify-between gap-3 rounded-[10px] border bg-[#09090b]/60 p-4 md:col-span-7 ${
-              trackingReady && (trackingMode === 'SIMULATION' || faceDetectedNow)
-                ? 'border-[#34d399]/35'
-                : 'border-border'
-            }`}
-          >
+          {/* 02 · GAZE TRACKER (7 cols) */}
+          <div className="flex flex-col justify-between gap-3 md:col-span-7 md:border-l md:border-border md:pl-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-sm font-medium text-foreground">
-                <Eye size={15} strokeWidth={1.75} className="text-[#38bdf8]" />
-                <span>2. Mirror Gaze Tracker</span>
-              </div>
+              <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-tertiary">
+                02 · Gaze Tracker
+              </span>
 
-              {/* Mode Switch */}
-              <div className="inline-flex rounded-md border border-border bg-card p-0.5">
+              <div className="inline-flex rounded-md border border-border bg-background/60 p-0.5">
                 <button
                   type="button"
                   onClick={() => onSelectTrackingMode('WEBCAM')}
-                  className={`inline-flex items-center gap-1.5 rounded-[4px] px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-[4px] px-2.5 py-1 text-[11px] font-medium transition-colors ${
                     trackingMode === 'WEBCAM'
                       ? 'bg-secondary text-foreground'
                       : 'text-muted-foreground hover:text-foreground'
@@ -361,7 +357,7 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
                 <button
                   type="button"
                   onClick={() => onSelectTrackingMode('SIMULATION')}
-                  className={`inline-flex items-center gap-1.5 rounded-[4px] px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-[4px] px-2.5 py-1 text-[11px] font-medium transition-colors ${
                     trackingMode === 'SIMULATION'
                       ? 'bg-secondary text-foreground'
                       : 'text-muted-foreground hover:text-foreground'
@@ -374,8 +370,7 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
 
             {trackingMode === 'WEBCAM' ? (
               <div className="space-y-3">
-                {/* Inline Live Preview (Always mounted inside Card 2 when WEBCAM selected) */}
-                <div className="relative aspect-[16/10] w-full overflow-hidden rounded-lg border border-border bg-black">
+                <div className="relative aspect-[16/10] w-full overflow-hidden rounded-md border border-border bg-black">
                   <video
                     ref={videoRef}
                     playsInline
@@ -393,7 +388,7 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
 
                   {!isWebcamRunning && (
                     <div className="flex h-full flex-col items-center justify-center gap-2 p-4 text-center">
-                      <Camera size={22} strokeWidth={1.5} className="text-muted-foreground" />
+                      <Camera size={20} strokeWidth={1.5} className="text-tertiary" />
                       <p className="max-w-xs text-xs text-muted-foreground">
                         Runs locally in browser via MediaPipe WebAssembly. Enable camera to calibrate neutral gaze.
                       </p>
@@ -403,15 +398,15 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
                   {isWebcamRunning && (
                     <>
                       <div className="absolute top-2 left-2 rounded bg-black/75 px-2 py-0.5 font-mono text-[10px] tabular-nums text-foreground">
-                        <span className={fpsOk ? 'text-[#34d399]' : 'text-[#fbbf24]'}>{fps} FPS</span>
-                        {' • '}
+                        <span className={fpsOk ? 'text-success' : 'text-warning'}>{fps} FPS</span>
+                        {' · '}
                         {currentGaze}
                       </div>
                       <div
                         className={`absolute top-2 right-2 rounded px-2 py-0.5 font-mono text-[10px] ${
                           faceDetectedNow
-                            ? 'bg-[#34d399]/15 text-[#34d399]'
-                            : 'bg-[#fbbf24]/15 text-[#fbbf24]'
+                            ? 'bg-success/15 text-success'
+                            : 'bg-warning/15 text-warning'
                         }`}
                       >
                         {faceDetectedNow ? 'FACE LOCKED' : 'ALIGN FACE'}
@@ -420,11 +415,9 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
                   )}
                 </div>
 
-                {webcamError && (
-                  <p className="text-xs leading-relaxed text-[#f87171]">{webcamError}</p>
-                )}
+                {webcamError && <p className="text-xs text-danger">{webcamError}</p>}
 
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-2">
                   {!isWebcamRunning ? (
                     <Button
                       type="button"
@@ -443,7 +436,7 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
                       onClick={onCalibrateCenter}
                       disabled={!faceDetectedNow}
                       className={`h-9 flex-1 text-xs ${
-                        isCalibrated ? 'border-[#34d399]/40 bg-[#34d399]/10 text-[#34d399]' : ''
+                        isCalibrated ? 'border-success/40 bg-success/10 text-success' : ''
                       }`}
                     >
                       <Crosshair size={14} strokeWidth={1.75} />
@@ -453,10 +446,10 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
                 </div>
               </div>
             ) : (
-              <div className="flex flex-1 flex-col justify-center gap-2 rounded-lg border border-border bg-card p-4 text-xs leading-relaxed text-muted-foreground">
+              <div className="flex flex-1 flex-col justify-center gap-2 rounded-md border border-border bg-background/40 p-4 text-xs leading-relaxed text-muted-foreground">
                 <div className="font-medium text-foreground">Keyboard / Click Mirror Mode Active</div>
                 <p>
-                  During Part 2 mirror verification, look at mirrors using keys{' '}
+                  During Part 2 mirror verification, respond using{' '}
                   <kbd className="rounded border border-border bg-secondary px-1.5 py-0.5 font-mono text-[11px] text-foreground">1</kbd> Left,{' '}
                   <kbd className="rounded border border-border bg-secondary px-1.5 py-0.5 font-mono text-[11px] text-foreground">4</kbd> Rear,{' '}
                   <kbd className="rounded border border-border bg-secondary px-1.5 py-0.5 font-mono text-[11px] text-foreground">3</kbd> Right, or click any mirror directly.
@@ -466,33 +459,48 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
           </div>
         </div>
 
-        {/* 3. Instant Readiness Check (No Forced 10-second Timer!) */}
-        <div className="flex flex-col justify-between gap-4 rounded-[10px] border border-border bg-popover/60 p-4 sm:flex-row sm:items-center">
+        {/* 03 · READINESS CHECK */}
+        <div className="flex flex-col justify-between gap-4 py-5 sm:flex-row sm:items-center">
           <div className="space-y-1.5">
-            <div className="flex items-center gap-2 text-sm font-medium text-foreground">
-              <span>3. Interactive Readiness Check</span>
+            <div className="flex items-center gap-2">
+              <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-tertiary">
+                03 · Readiness Check
+              </span>
               {readinessOk && (
-                <Badge
-                  variant="outline"
-                  className="border-[#34d399]/35 bg-[#34d399]/10 font-mono text-[10px] text-[#34d399]"
-                >
-                  Ready
-                </Badge>
+                <span className="font-mono text-[10.5px] text-success">Ready</span>
               )}
             </div>
             <p className="text-xs text-muted-foreground">
-              Press any direction key (<span className="font-mono text-foreground">W A S D</span> / Arrows) and confirm one mirror check (<span className="font-mono text-foreground">C6→G6</span> chime).
+              Press any direction key (<span className="font-mono text-foreground">W A S D</span> / Arrows) and confirm one mirror check.
             </p>
             <div className="flex flex-wrap items-center gap-4 pt-1 font-mono text-[11px]">
-              <span className={practiceKeyDone ? 'text-[#34d399]' : 'text-muted-foreground'}>
-                {practiceKeyDone ? '✓ Direction key ok' : '○ Press W / A / S / D'}
+              <span
+                className={`inline-flex items-center gap-1.5 ${
+                  practiceKeyDone ? 'text-success' : 'text-muted-foreground'
+                }`}
+              >
+                {practiceKeyDone ? (
+                  <CheckCircle2 size={13} strokeWidth={1.75} />
+                ) : (
+                  <Circle size={13} strokeWidth={1.75} />
+                )}
+                {practiceKeyDone ? 'Direction key ok' : 'Press W / A / S / D'}
               </span>
-              <span className={practiceGazeDone ? 'text-[#34d399]' : 'text-muted-foreground'}>
+              <span
+                className={`inline-flex items-center gap-1.5 ${
+                  practiceGazeDone ? 'text-success' : 'text-muted-foreground'
+                }`}
+              >
+                {practiceGazeDone ? (
+                  <CheckCircle2 size={13} strokeWidth={1.75} />
+                ) : (
+                  <Circle size={13} strokeWidth={1.75} />
+                )}
                 {practiceGazeDone
-                  ? '✓ Mirror check ok'
+                  ? 'Mirror check ok'
                   : trackingMode === 'WEBCAM'
-                    ? '○ Glance at a mirror'
-                    : '○ Press 1 / 3 / 4 or Test Mirror'}
+                    ? 'Glance at a mirror'
+                    : 'Press 1 / 3 / 4 or Test Mirror'}
               </span>
             </div>
           </div>
@@ -532,24 +540,24 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
           </div>
         </div>
 
-        {/* Collapsible Researcher Options (Blinded from Participants by Default) */}
-        <div className="rounded-[10px] border border-border bg-[#09090b]/40">
+        {/* Collapsible Researcher Options */}
+        <div className="py-3">
           <button
             type="button"
             onClick={() => setShowResearcherOptions((v) => !v)}
-            className="flex w-full items-center justify-between px-4 py-2.5 text-left text-xs font-medium text-muted-foreground hover:text-foreground"
+            className="flex w-full cursor-pointer items-center justify-between py-1 text-left text-xs font-medium text-muted-foreground hover:text-foreground"
           >
-            <span>Researcher Options (Token, Latin Square & Self-Test)</span>
+            <span>Researcher Options (Token, Latin Square &amp; Self-Test)</span>
             {showResearcherOptions ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
           </button>
 
           {showResearcherOptions && (
-            <div className="space-y-3 border-t border-border px-4 py-3">
+            <div className="mt-3 space-y-3 border-t border-border pt-3">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="space-y-1">
                   <label
                     htmlFor="study-access-token"
-                    className="block font-mono text-[11px] uppercase tracking-[0.06em] text-muted-foreground"
+                    className="block font-mono text-[10.5px] uppercase tracking-[0.06em] text-muted-foreground"
                   >
                     Study Access Token
                   </label>
@@ -563,27 +571,19 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
                 </div>
 
                 <div className="space-y-1.5">
-                  <div className="font-mono text-[11px] uppercase tracking-[0.06em] text-muted-foreground">
-                    Assigned Counterbalance ({participantId})
+                  <div className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-muted-foreground">
+                    Counterbalance ({normalizedPid || participantId})
                   </div>
-                  <div className="flex flex-wrap gap-1.5 text-[11px]">
-                    {part1Order.map((c, idx) => (
-                      <Badge key={c} variant="outline" className="font-mono text-[10px]">
-                        P1.{idx + 1} {CONDITION_META[c].shortLabel}
-                      </Badge>
-                    ))}
+                  <div className="font-mono text-[11px] text-foreground">
+                    P1: {part1Order.map((c) => CONDITION_META[c].shortLabel).join(' → ')}
                   </div>
-                  <div className="flex flex-wrap gap-1.5 text-[11px]">
-                    {part2Order.map((c, idx) => (
-                      <Badge key={c} variant="outline" className="font-mono text-[10px]">
-                        P2.{idx + 1} {CONDITION_META[c].shortLabel}
-                      </Badge>
-                    ))}
+                  <div className="font-mono text-[11px] text-muted-foreground">
+                    P2: {part2Order.map((c) => CONDITION_META[c].shortLabel).join(' → ')}
                   </div>
                 </div>
               </div>
 
-              {participantId.trim().toUpperCase() === 'P_00' && (
+              {normalizedPid === 'P_00' && (
                 <div className="flex items-center justify-between border-t border-border pt-2.5">
                   <span className="text-xs text-muted-foreground">
                     Synthetic E2E Pipeline Verification (P_00)
@@ -606,10 +606,8 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
         </div>
       </div>
 
-      <Separator />
-
       {/* Footer Launch */}
-      <div className="flex flex-col justify-between gap-3 bg-popover/50 px-6 py-4 sm:flex-row sm:items-center">
+      <div className="flex flex-col justify-between gap-3 border-t border-border bg-popover/40 px-6 py-4 sm:flex-row sm:items-center">
         <span className="text-xs text-muted-foreground">
           {canBeginStudy
             ? 'Auto-saved locally after every block with background AWS sync.'

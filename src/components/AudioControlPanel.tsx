@@ -1,9 +1,6 @@
 import React from 'react';
 import { PanningModel, SoundType } from '../types/audio';
 import { ProxyTarget } from '../types/threats';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Headphones, SlidersHorizontal } from 'lucide-react';
 
 interface AudioControlPanelProps {
   isAudioActive: boolean;
@@ -29,106 +26,98 @@ export const AudioControlPanel: React.FC<AudioControlPanelProps> = ({
   onTestDirection
 }) => {
   return (
-    <div className="flex flex-col gap-3.5 rounded-[10px] border border-border bg-card p-4">
-      <div className="flex items-center justify-between border-b border-border pb-2.5">
-        <h2 className="flex items-center gap-2 font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
-          <Headphones size={14} strokeWidth={1.75} className="text-[#38bdf8]" />
-          HRTF Audio Engine
-        </h2>
-        <Badge
-          variant="outline"
-          className={`font-mono text-[10px] ${
-            isAudioActive
-              ? 'border-[#34d399]/35 bg-[#34d399]/10 text-[#34d399]'
-              : 'border-border text-muted-foreground'
-          }`}
-        >
-          {isAudioActive ? 'ACTIVE' : 'MUTED'}
-        </Badge>
+    <div className="space-y-4 p-4">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <span className="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-tertiary">
+          Acoustic Engine
+        </span>
+        <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px] text-muted-foreground">
+          <span className={`size-1.5 rounded-full ${isAudioActive ? 'bg-success' : 'bg-tertiary'}`} />
+          <span className={isAudioActive ? 'text-foreground' : 'text-muted-foreground'}>
+            {isAudioActive ? 'Active' : 'Muted'}
+          </span>
+        </span>
       </div>
 
-      {/* Sound On / Off Switch */}
-      <div className="flex items-center justify-between border-b border-border pb-3">
-        <span className="text-xs font-medium text-foreground">Spatial Audio Output</span>
+      {/* Spatial Output Toggle */}
+      <div className="flex items-center justify-between">
+        <span className="text-xs text-foreground">Spatial Output</span>
         <button
           onClick={onToggleAudio}
           type="button"
           aria-label="Toggle Sound"
-          className={`relative flex h-6 w-11 cursor-pointer items-center rounded-full border p-0.5 transition-colors ${
+          className={`relative flex h-5 w-9 cursor-pointer items-center rounded-full border p-0.5 transition-colors ${
             isAudioActive
-              ? 'border-[#34d399]/60 bg-[#34d399]/25'
+              ? 'border-success/50 bg-success/20'
               : 'border-border bg-secondary'
           }`}
         >
           <span
-            className={`size-4 rounded-full transition-transform ${
-              isAudioActive ? 'translate-x-5 bg-[#34d399]' : 'translate-x-0 bg-[#a1a1aa]'
+            className={`size-3.5 rounded-full transition-transform ${
+              isAudioActive ? 'translate-x-4 bg-success' : 'translate-x-0 bg-muted-foreground'
             }`}
           />
         </button>
       </div>
 
-      {/* Master Volume */}
-      <div className="space-y-1.5">
+      {/* Master Gain */}
+      <div className="space-y-2">
         <div className="flex items-center justify-between text-xs">
-          <span className="text-muted-foreground">Master Volume</span>
-          <span className="font-mono font-medium tabular-nums text-foreground">
+          <span className="text-muted-foreground">Master Gain</span>
+          <span className="font-mono text-[11px] tabular-nums text-foreground">
             {Math.round(volume * 100)}%
           </span>
         </div>
         <input
           type="range"
+          aria-label="Master Volume"
           min="0"
           max="100"
           value={Math.round(volume * 100)}
           onChange={(e) => onVolumeChange(parseFloat(e.target.value) / 100)}
-          className="h-1.5 w-full cursor-pointer accent-[#38bdf8]"
+          className="aura-range w-full"
         />
       </div>
 
       {/* Panning Model */}
       <div className="space-y-1.5">
-        <div className="text-xs text-muted-foreground">Spatial Panning Engine</div>
-        <div className="grid grid-cols-2 gap-1 rounded-md border border-border bg-background p-0.5">
-          <button
-            type="button"
-            onClick={() => onPanningChange('HRTF')}
-            className={`rounded-[4px] px-2 py-1.5 text-[11px] font-medium transition-colors ${
-              panningModel === 'HRTF'
-                ? 'bg-secondary text-[#38bdf8]'
-                : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            3D HRTF
-          </button>
-          <button
-            type="button"
-            onClick={() => onPanningChange('equalpower')}
-            className={`rounded-[4px] px-2 py-1.5 text-[11px] font-medium transition-colors ${
-              panningModel === 'equalpower'
-                ? 'bg-secondary text-[#38bdf8]'
-                : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            Stereo ILD
-          </button>
+        <span className="block text-xs text-muted-foreground">Panning Model</span>
+        <div className="grid grid-cols-2 rounded-md border border-border bg-background/60 p-0.5">
+          {[
+            { id: 'HRTF' as const, label: 'HRTF 3D' },
+            { id: 'equalpower' as const, label: 'Stereo ILD' }
+          ].map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              onClick={() => onPanningChange(m.id)}
+              className={`cursor-pointer rounded-[4px] py-1 text-[11px] font-medium transition-colors ${
+                panningModel === m.id
+                  ? 'bg-secondary text-foreground'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              {m.label}
+            </button>
+          ))}
         </div>
       </div>
 
       {/* Waveform */}
       <div className="space-y-1.5">
-        <div className="text-xs text-muted-foreground">Acoustic Waveform</div>
-        <div className="grid grid-cols-3 gap-1 rounded-md border border-border bg-background p-0.5">
+        <span className="block text-xs text-muted-foreground">Waveform</span>
+        <div className="grid grid-cols-3 rounded-md border border-border bg-background/60 p-0.5">
           {[
             { id: 'chime' as const, label: 'Chime' },
-            { id: 'click_train' as const, label: 'Clicks' },
+            { id: 'click_train' as const, label: 'Pulse' },
             { id: 'sine' as const, label: 'Sine' }
           ].map((w) => (
             <button
               key={w.id}
               type="button"
               onClick={() => onSoundTypeChange(w.id)}
-              className={`rounded-[4px] px-2 py-1.5 text-[11px] font-medium transition-colors ${
+              className={`cursor-pointer rounded-[4px] py-1 text-[11px] font-medium transition-colors ${
                 soundType === w.id
                   ? 'bg-secondary text-foreground'
                   : 'text-muted-foreground hover:text-foreground'
@@ -140,55 +129,29 @@ export const AudioControlPanel: React.FC<AudioControlPanelProps> = ({
         </div>
       </div>
 
-      {/* Instant Direction Cues */}
-      <div className="space-y-2 border-t border-border pt-3">
-        <div className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
-          <SlidersHorizontal size={13} strokeWidth={1.75} className="text-[#fbbf24]" />
-          Instant Direction Cues
-        </div>
-        <div className="grid grid-cols-2 gap-1.5">
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            onClick={() => onTestDirection('LEFT_MIRROR')}
-            className="h-7 font-mono text-[11px]"
-          >
-            Left (-90°)
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            onClick={() => onTestDirection('RIGHT_MIRROR')}
-            className="h-7 font-mono text-[11px]"
-          >
-            Right (+90°)
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            onClick={() => onTestDirection('REAR_MIRROR')}
-            className="h-7 font-mono text-[11px]"
-          >
-            Rear (180°)
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            onClick={() => onTestDirection('FRONT_WINDSHIELD')}
-            className="h-7 font-mono text-[11px]"
-          >
-            Front (0°)
-          </Button>
+      {/* Directional Cue Test: Joined 2x2 Hairline Grid */}
+      <div className="space-y-1.5">
+        <span className="block font-mono text-[10px] uppercase tracking-[0.08em] text-tertiary">
+          Directional Cue Test
+        </span>
+        <div className="grid grid-cols-2 divide-x divide-y divide-border overflow-hidden rounded-md border border-border bg-background/50">
+          {[
+            { target: 'LEFT_MIRROR' as const, label: 'Left −90°' },
+            { target: 'RIGHT_MIRROR' as const, label: 'Right +90°' },
+            { target: 'REAR_MIRROR' as const, label: 'Rear 180°' },
+            { target: 'FRONT_WINDSHIELD' as const, label: 'Front 0°' }
+          ].map((btn) => (
+            <button
+              key={btn.target}
+              type="button"
+              onClick={() => onTestDirection(btn.target)}
+              className="h-8 cursor-pointer font-mono text-[11px] text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+            >
+              {btn.label}
+            </button>
+          ))}
         </div>
       </div>
-
-      <p className="pt-1 text-center text-[11px] text-[#71717a]">
-        Stereo headphones recommended for HRTF pinna cues.
-      </p>
     </div>
   );
 };
