@@ -44,6 +44,9 @@ export class SpatialAudioEngine {
   private currentThreat: ThreatObstacle | null = null;
   private isGazeCancelled = false;
   private currentGazeZone: GazeZone = 'CENTER';
+  private currentHeadPose: HeadPose = { pitch: 0, yaw: 0, roll: 0 };
+  private lastSourceAzimuthDeg = 0;
+  private testDirectionHoldUntil = 0;
 
   // Empirical Study Mode State
   private studyAudioMode: StudyAudioMode = null;
@@ -82,6 +85,20 @@ export class SpatialAudioEngine {
 
     // Create main HRTF spatial panner
     this.createPannerNode();
+
+    // Sync listener head pose, early reflections, and current threat immediately after init
+    if (this.earlyReflectionGain) {
+      this.earlyReflectionGain.gain.setValueAtTime(this.isSpatial3DActive() ? 0.14 : 0, this.ctx.currentTime);
+    }
+    this.updateHeadOrientation(this.currentHeadPose, true);
+    if (this.currentThreat) {
+      this.updateSpatialPosition(
+        this.currentThreat.x,
+        this.currentThreat.y,
+        this.currentThreat.azimuth,
+        true
+      );
+    }
 
     return true;
   }
@@ -305,46 +322,131 @@ export class SpatialAudioEngine {
     }
   }
 
-  /**
-   * Dynamically compensates listener orientation based on driver's head yaw and pitch.
-   * Anchors virtual cockpit sound sources in world space during 3D HRTF / demo modes.
-   */
-  public updateHeadOrientation(headPose: HeadPose) {
-    if (!this.ctx || !this.isAudioActive) return;
-    const l = this.ctx.listener;
-    const t = this.ctx.currentTime;
-
-    // Non-3D study baselines keep listener fixed forward so head rotation does not introduce HRTF cues
+  private isSpatial3DActive(): boolean {
     if (
       this.studyAudioMode === 'MONO_BASELINE' ||
       this.studyAudioMode === 'STEREO_BASELINE' ||
       this.studyAudioMode === 'TRADITIONAL_PERSISTENT'
     ) {
+      return false;
+    }
+    if (this.studyAudioMode === 'SPATIAL_3D' || this.studyAudioMode === 'GAZE_CONTINGENT_3D') {
+      return true;
+    }
+    return this.config.panningModel === 'HRTF';
+  }
+
+  /**
+   * Dynamically compensates listener orientation based on driver's head yaw and pitch.
+   * Anchors virtual cockpit sound sources in world space during 3D HRTF / demo modes.
+   */
+  public updateHeadOrientation(headPose: HeadPose, immediate = false) {
+    this.currentHeadPose = headPose;
+    if (!this.ctx) return;
+    const l = this.ctx.listener;
+    const t = this.ctx.currentTime;
+
+    // Non-3D modes (Mono, Stereo ILD, Traditional Persistent) keep listener fixed forward
+    // so head rotation does not introduce 3D HRTF cues.
+    if (!this.isSpatial3DActive()) {
       if (l.forwardX) {
-        l.forwardX.setTargetAtTime(0, t, 0.03);
-        l.forwardY.setTargetAtTime(0, t, 0.03);
-        l.forwardZ.setTargetAtTime(-1, t, 0.03);
+        if (immediate) {
+          l.forwardX.cancelScheduledValues(t);
+          l.forwardY.cancelScheduledValues(t);
+          l.forwardZ.cancelScheduledValues(t);
+          l.upX.cancelScheduledValues(t);
+          l.upY.cancelScheduledValues(t);
+          l.upZ.cancelScheduledValues(t);
+          l.forwardX.setValueAtTime(0, t);
+          l.forwardY.setValueAtTime(0, t);
+          l.forwardZ.setValueAtTime(-1, t);
+          l.upX.setValueAtTime(0, t);
+          l.upY.setValueAtTime(1, t);
+          l.upZ.setValueAtTime(0, t);
+        } else {
+          l.forwardX.setTargetAtTime(0, t, 0.03);
+          l.forwardY.setTargetAtTime(0, t, 0.03);
+          l.forwardZ.setTargetAtTime(-1, t, 0.03);
+          l.upX.setTargetAtTime(0, t, 0.03);
+          l.upY.setTargetAtTime(1, t, 0.03);
+          l.upZ.setTargetAtTime(0, t, 0.03);
+        }
       } else {
         l.setOrientation(0, 0, -1, 0, 1, 0);
       }
       return;
     }
 
-    // Convert yaw to radians (yaw: right is +, left is -)
-    const yawRad = (headPose.yaw * Math.PI) / 180.0;
+    // Scale webcam head yaw (1.8x, clamped to ±85°) so natural 20°-30° head turns facing a screen
+    // clearly rotate the 3D HRTF cockpit soundstage around the listener's head.
+    const effectiveYawDeg = Math.max(-85, Math.min(85, headPose.yaw * 1.8));
+    const yawRad = (effectiveYawDeg * Math.PI) / 180.0;
     const pitchRad = (headPose.pitch * Math.PI) / 180.0;
 
-    // Compute rotated forward vector in Web Audio (Facing -Z initially)
+    // Compute rotated forward vector and orthogonal up vector in Web Audio (Facing -Z initially)
     const fx = Math.sin(yawRad) * Math.cos(pitchRad);
     const fy = Math.sin(pitchRad);
     const fz = -Math.cos(yawRad) * Math.cos(pitchRad);
 
+    const ux = -Math.sin(yawRad) * Math.sin(pitchRad);
+    const uy = Math.cos(pitchRad);
+    const uz = Math.cos(yawRad) * Math.sin(pitchRad);
+
     if (l.forwardX) {
-      l.forwardX.setTargetAtTime(fx, t, 0.05);
-      l.forwardY.setTargetAtTime(fy, t, 0.05);
-      l.forwardZ.setTargetAtTime(fz, t, 0.05);
+      if (immediate) {
+        l.forwardX.cancelScheduledValues(t);
+        l.forwardY.cancelScheduledValues(t);
+        l.forwardZ.cancelScheduledValues(t);
+        l.upX.cancelScheduledValues(t);
+        l.upY.cancelScheduledValues(t);
+        l.upZ.cancelScheduledValues(t);
+        l.forwardX.setValueAtTime(fx, t);
+        l.forwardY.setValueAtTime(fy, t);
+        l.forwardZ.setValueAtTime(fz, t);
+        l.upX.setValueAtTime(ux, t);
+        l.upY.setValueAtTime(uy, t);
+        l.upZ.setValueAtTime(uz, t);
+      } else {
+        l.forwardX.setTargetAtTime(fx, t, 0.035);
+        l.forwardY.setTargetAtTime(fy, t, 0.035);
+        l.forwardZ.setTargetAtTime(fz, t, 0.035);
+        l.upX.setTargetAtTime(ux, t, 0.035);
+        l.upY.setTargetAtTime(uy, t, 0.035);
+        l.upZ.setTargetAtTime(uz, t, 0.035);
+      }
     } else {
-      l.setOrientation(fx, fy, fz, 0, 1, 0);
+      l.setOrientation(fx, fy, fz, ux, uy, uz);
+    }
+
+    this.updatePinnaFilter(
+      this.currentThreat ? this.currentThreat.azimuth : this.lastSourceAzimuthDeg,
+      immediate
+    );
+  }
+
+  private updatePinnaFilter(sourceAzimuthDeg: number, immediate = false) {
+    if (!this.pinnaFilter || !this.ctx) return;
+    const t = this.ctx.currentTime;
+
+    if (!this.isSpatial3DActive()) {
+      this.pinnaFilter.gain.cancelScheduledValues(t);
+      this.pinnaFilter.gain.setValueAtTime(0, t);
+      return;
+    }
+
+    // Head-relative azimuth in [-180°, +180°]:
+    // Attenuate highs (>4.2 kHz) by -5.0dB when sound is behind the rotated head (|relAz| > 105°),
+    // and brighten when the driver turns their head toward the sound source.
+    const effectiveYawDeg = Math.max(-85, Math.min(85, this.currentHeadPose.yaw * 1.8));
+    const relAz = ((sourceAzimuthDeg - effectiveYawDeg + 540) % 360) - 180;
+    const isRear = Math.abs(relAz) > 105;
+    const targetGain = isRear ? -5.0 : 1.0 + Math.cos((relAz * Math.PI) / 180.0) * 1.5;
+
+    if (immediate) {
+      this.pinnaFilter.gain.cancelScheduledValues(t);
+      this.pinnaFilter.gain.setValueAtTime(targetGain, t);
+    } else {
+      this.pinnaFilter.gain.setTargetAtTime(targetGain, t, 0.04);
     }
   }
 
@@ -401,13 +503,16 @@ export class SpatialAudioEngine {
     }
   }
 
-  public updateSpatialPosition(xVeh: number, yVeh: number, azimuthDeg: number) {
+  public updateSpatialPosition(xVeh: number, yVeh: number, azimuthDeg: number, immediate = false) {
     if (!this.panner || !this.ctx) return;
     const t = this.ctx.currentTime;
 
     // Mode 1: MONO_BASELINE -> Fixed center equalpower panner, pinna notch bypassed
     if (this.studyAudioMode === 'MONO_BASELINE') {
       if (this.panner.positionX) {
+        this.panner.positionX.cancelScheduledValues(t);
+        this.panner.positionY.cancelScheduledValues(t);
+        this.panner.positionZ.cancelScheduledValues(t);
         this.panner.positionX.setValueAtTime(0, t);
         this.panner.positionY.setValueAtTime(1.2, t);
         this.panner.positionZ.setValueAtTime(-1.0, t);
@@ -415,9 +520,11 @@ export class SpatialAudioEngine {
         this.panner.setPosition(0, 1.2, -1.0);
       }
       if (this.pinnaFilter) {
+        this.pinnaFilter.gain.cancelScheduledValues(t);
         this.pinnaFilter.gain.setValueAtTime(0, t);
       }
       if (this.earlyReflectionGain) {
+        this.earlyReflectionGain.gain.cancelScheduledValues(t);
         this.earlyReflectionGain.gain.setValueAtTime(0, t);
       }
       return;
@@ -431,43 +538,58 @@ export class SpatialAudioEngine {
     const audioZ = -yVeh;
 
     if (this.panner.positionX) {
-      this.panner.positionX.setTargetAtTime(audioX, t, 0.035);
-      this.panner.positionY.setTargetAtTime(audioY, t, 0.035);
-      this.panner.positionZ.setTargetAtTime(audioZ, t, 0.035);
+      if (immediate) {
+        this.panner.positionX.cancelScheduledValues(t);
+        this.panner.positionY.cancelScheduledValues(t);
+        this.panner.positionZ.cancelScheduledValues(t);
+        this.panner.positionX.setValueAtTime(audioX, t);
+        this.panner.positionY.setValueAtTime(audioY, t);
+        this.panner.positionZ.setValueAtTime(audioZ, t);
+      } else {
+        this.panner.positionX.setTargetAtTime(audioX, t, 0.035);
+        this.panner.positionY.setTargetAtTime(audioY, t, 0.035);
+        this.panner.positionZ.setTargetAtTime(audioZ, t, 0.035);
+      }
     } else {
       this.panner.setPosition(audioX, audioY, audioZ);
     }
 
-    // Mode 2 & 4: STEREO_BASELINE / TRADITIONAL_PERSISTENT -> ILD only, pinna notch & reflections off
-    if (
-      this.studyAudioMode === 'STEREO_BASELINE' ||
-      this.studyAudioMode === 'TRADITIONAL_PERSISTENT'
-    ) {
+    this.lastSourceAzimuthDeg = azimuthDeg;
+
+    // Stereo ILD modes (STEREO_BASELINE, TRADITIONAL_PERSISTENT, or Simulator Stereo ILD):
+    // Pure left/right equalpower panning only — pinna spectral notch & cabin early reflections off.
+    if (!this.isSpatial3DActive()) {
       if (this.pinnaFilter) {
+        this.pinnaFilter.gain.cancelScheduledValues(t);
         this.pinnaFilter.gain.setValueAtTime(0, t);
       }
       if (this.earlyReflectionGain) {
+        this.earlyReflectionGain.gain.cancelScheduledValues(t);
         this.earlyReflectionGain.gain.setValueAtTime(0, t);
       }
       return;
     }
 
-    // Full 3D Spatial Mode (SPATIAL_3D, GAZE_CONTINGENT_3D, or Demo):
-    // Rear Pinna Spectral Notch Filter: attenuate highs (>4.2 kHz) by -5.0dB when rear (|azimuth| > 105°)
-    if (this.pinnaFilter) {
-      const isRear = Math.abs(azimuthDeg) > 105;
-      const targetGain = isRear ? -5.0 : 1.0;
-      this.pinnaFilter.gain.setTargetAtTime(targetGain, t, 0.04);
-    }
+    // Full 3D Spatial Mode (SPATIAL_3D, GAZE_CONTINGENT_3D, or Simulator HRTF 3D):
+    // Head-relative Rear Pinna Spectral Notch Filter + early cabin reflections
+    this.updatePinnaFilter(azimuthDeg, immediate);
     if (this.earlyReflectionGain) {
-      this.earlyReflectionGain.gain.setTargetAtTime(0.14, t, 0.04);
+      if (immediate) {
+        this.earlyReflectionGain.gain.cancelScheduledValues(t);
+        this.earlyReflectionGain.gain.setValueAtTime(0.14, t);
+      } else {
+        this.earlyReflectionGain.gain.setTargetAtTime(0.14, t, 0.04);
+      }
     }
   }
 
-  public setThreat(threat: ThreatObstacle | null) {
+  public setThreat(threat: ThreatObstacle | null, immediate = false) {
+    if (!immediate && performance.now() < this.testDirectionHoldUntil) {
+      return;
+    }
     this.currentThreat = threat;
     if (threat) {
-      this.updateSpatialPosition(threat.x, threat.y, threat.azimuth);
+      this.updateSpatialPosition(threat.x, threat.y, threat.azimuth, immediate);
       this.evaluateGazeCancellation();
     } else {
       this.isGazeCancelled = false;
@@ -763,13 +885,37 @@ export class SpatialAudioEngine {
         break;
     }
 
-    this.updateSpatialPosition(x, y, az);
+    this.testDirectionHoldUntil = performance.now() + 350;
+    this.updateHeadOrientation(this.currentHeadPose, true);
+    this.updateSpatialPosition(x, y, az, true);
     this.playAlertPulse(8.0);
   }
 
   public setPanningModel(model: PanningModel) {
     this.config.panningModel = model;
-    this.createPannerNode();
+    if (this.panner) {
+      this.panner.panningModel = model;
+    } else {
+      this.createPannerNode();
+    }
+    if (this.ctx) {
+      this.updateHeadOrientation(this.currentHeadPose, true);
+      if (this.currentThreat) {
+        this.updateSpatialPosition(
+          this.currentThreat.x,
+          this.currentThreat.y,
+          this.currentThreat.azimuth,
+          true
+        );
+      } else {
+        this.updatePinnaFilter(this.lastSourceAzimuthDeg, true);
+        if (this.earlyReflectionGain) {
+          const t = this.ctx.currentTime;
+          this.earlyReflectionGain.gain.cancelScheduledValues(t);
+          this.earlyReflectionGain.gain.setValueAtTime(this.isSpatial3DActive() ? 0.14 : 0, t);
+        }
+      }
+    }
   }
 
   public setSoundType(type: SoundType) {
@@ -811,22 +957,16 @@ export class SpatialAudioEngine {
 
     if (this.ctx) {
       const t = this.ctx.currentTime;
+      const is3D = this.isSpatial3DActive();
       if (this.earlyReflectionGain) {
-        const reflGain =
-          mode === 'MONO_BASELINE' || mode === 'STEREO_BASELINE' || mode === 'TRADITIONAL_PERSISTENT'
-            ? 0
-            : 0.14;
-        this.earlyReflectionGain.gain.setValueAtTime(reflGain, t);
+        this.earlyReflectionGain.gain.cancelScheduledValues(t);
+        this.earlyReflectionGain.gain.setValueAtTime(is3D ? 0.14 : 0, t);
       }
-      if (
-        this.pinnaFilter &&
-        (mode === 'MONO_BASELINE' || mode === 'STEREO_BASELINE' || mode === 'TRADITIONAL_PERSISTENT')
-      ) {
+      if (this.pinnaFilter && !is3D) {
+        this.pinnaFilter.gain.cancelScheduledValues(t);
         this.pinnaFilter.gain.setValueAtTime(0, t);
       }
-      if (mode === 'MONO_BASELINE' || mode === 'STEREO_BASELINE' || mode === 'TRADITIONAL_PERSISTENT') {
-        this.setupListener();
-      }
+      this.updateHeadOrientation(this.currentHeadPose, true);
     }
 
     this.evaluateGazeCancellation();
@@ -910,7 +1050,8 @@ export class SpatialAudioEngine {
     const threat = createThreat(`study_${target}_${Date.now()}`, `Study Hazard (${target})`, x, y, 0, 0, true);
     threat.distance = distanceMeters;
     threat.proxyTarget = target;
-    this.setThreat(threat);
+    this.updateHeadOrientation(this.currentHeadPose, true);
+    this.setThreat(threat, true);
 
     // Fire t=0 onset pulse immediately and schedule follow-up pulses
     this.playAlertPulse(distanceMeters);

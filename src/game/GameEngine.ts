@@ -2282,7 +2282,22 @@ export class GameEngine {
     this.activeFrontWarning = detectedFrontWarning;
 
     // Sort threats so the most urgent unacknowledged blind-spot/tailgater threat is Primary for 3D Audio
-    currentThreats.sort((a, b) => a.distance - b.distance);
+    const alertProxy: ProxyTarget | null =
+      this.activeAlert === 'left'
+        ? 'LEFT_MIRROR'
+        : this.activeAlert === 'right'
+        ? 'RIGHT_MIRROR'
+        : this.activeAlert === 'rear'
+        ? 'REAR_MIRROR'
+        : null;
+    currentThreats.sort((a, b) => {
+      if (alertProxy) {
+        const aMatches = a.proxyTarget === alertProxy ? 0 : 1;
+        const bMatches = b.proxyTarget === alertProxy ? 0 : 1;
+        if (aMatches !== bMatches) return aMatches - bMatches;
+      }
+      return a.distance - b.distance;
+    });
     if (currentThreats.length > 0) {
       currentThreats[0].isPrimary = true;
     }
