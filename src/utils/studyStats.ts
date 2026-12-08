@@ -8,8 +8,10 @@ export interface ConditionAggregateMetrics {
   participantCount: number;
   trialCount: number;
   accuracyPct: number;
+  firstGlanceAccuracyPct: number;
   frontBackReversalPct: number;
   leftRightReversalPct: number;
+  meanWrongAttempts: number;
   meanRtMs: number;
   medianRtMs: number;
   meanAlarmDurationMs: number;
@@ -70,6 +72,9 @@ export function aggregateByCondition(
 
   const total = matchingTrials.length;
   const correct = matchingTrials.filter((t) => t.is_correct).length;
+  const firstGlanceCorrect = matchingTrials.filter(
+    (t) => t.is_correct && (t.wrong_attempts_count ?? 0) === 0
+  ).length;
   const fb = matchingTrials.filter((t) => t.is_front_back_reversal).length;
   const lr = matchingTrials.filter((t) => t.is_left_right_reversal).length;
   const rts = matchingTrials
@@ -82,8 +87,11 @@ export function aggregateByCondition(
     participantCount: participantsWithCond.size,
     trialCount: total,
     accuracyPct: total > 0 ? Math.round((correct / total) * 1000) / 10 : 0,
+    firstGlanceAccuracyPct: total > 0 ? Math.round((firstGlanceCorrect / total) * 1000) / 10 : 0,
     frontBackReversalPct: total > 0 ? Math.round((fb / total) * 1000) / 10 : 0,
     leftRightReversalPct: total > 0 ? Math.round((lr / total) * 1000) / 10 : 0,
+    meanWrongAttempts:
+      Math.round(meanOf(matchingTrials.map((t) => t.wrong_attempts_count ?? 0)) * 100) / 100,
     meanRtMs: Math.round(meanOf(rts)),
     medianRtMs: Math.round(medianOf(rts)),
     meanAlarmDurationMs: Math.round(meanOf(matchingTrials.map((t) => t.alarm_duration_ms))),
@@ -98,7 +106,8 @@ export function aggregateByCondition(
  */
 export function buildConfusionMatrix(
   sessions: StudySessionBundle[],
-  condition: StudyConditionType
+  condition: StudyConditionType,
+  part?: StudyPartNumber
 ): Record<ProxyTarget, Record<ProxyTarget | 'TIMEOUT', number>> {
   const emptyRow = (): Record<ProxyTarget | 'TIMEOUT', number> => ({
     LEFT_MIRROR: 0,
@@ -117,6 +126,7 @@ export function buildConfusionMatrix(
 
   sessions.forEach((s) => {
     (s.trials || []).forEach((t) => {
+      if (part !== undefined && t.part !== part) return;
       if (t.condition === condition && matrix[t.target_zone]) {
         const resp = t.response_zone || 'TIMEOUT';
         matrix[t.target_zone][resp] = (matrix[t.target_zone][resp] || 0) + 1;

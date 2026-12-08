@@ -82,18 +82,22 @@ export function getPart1ConditionOrder(participantId: string): Part1Condition[] 
 }
 
 /**
- * 2x2 Counterbalancing for Part 2 conditions.
+ * 3x3 Balanced Latin Square counterbalancing for the unified 3-block closed-loop study:
+ * Mono Persistent vs Stereo Persistent vs Gaze-Contingent 3D.
  */
-const PART2_ORDERS: Part2Condition[][] = [
-  ['TRADITIONAL_PERSISTENT', 'GAZE_CONTINGENT_3D'],
-  ['GAZE_CONTINGENT_3D', 'TRADITIONAL_PERSISTENT']
+const PART2_LATIN_SQUARE: Part2Condition[][] = [
+  ['TRADITIONAL_PERSISTENT', 'STEREO_PERSISTENT', 'GAZE_CONTINGENT_3D'],
+  ['STEREO_PERSISTENT', 'GAZE_CONTINGENT_3D', 'TRADITIONAL_PERSISTENT'],
+  ['GAZE_CONTINGENT_3D', 'TRADITIONAL_PERSISTENT', 'STEREO_PERSISTENT']
 ];
 
 export function getPart2ConditionOrder(participantId: string): Part2Condition[] {
   const num = parseParticipantNumber(participantId);
-  const row = Math.abs(num) % PART2_ORDERS.length;
-  return [...PART2_ORDERS[row]];
+  const row = Math.abs(num) % PART2_LATIN_SQUARE.length;
+  return [...PART2_LATIN_SQUARE[row]];
 }
+
+export const getUnifiedConditionOrder = getPart2ConditionOrder;
 
 function getZoneMetadata(zone: ProxyTarget): { azimuthDeg: number; hazardRole: HazardRole } {
   switch (zone) {

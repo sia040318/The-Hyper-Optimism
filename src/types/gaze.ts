@@ -17,6 +17,10 @@ export interface InBrowserVisionDiagnostics {
   dwellProgress: number; // 0.0 to 1.0 (towards confirmation threshold)
   isConfirmed: boolean;
   landmarksDetected: boolean;
+  rawZone?: GazeZone;
+  eyeHoriz?: number;
+  eyeUp?: number;
+  isBlinking?: boolean;
 }
 
 export interface GazeUpdateMessage {

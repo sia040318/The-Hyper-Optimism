@@ -29,7 +29,12 @@ type SheetCell = string | number | boolean | null | undefined;
 type SheetRows = SheetCell[][];
 
 const PART1_CONDITIONS: Part1Condition[] = ['MONO_BASELINE', 'STEREO_BASELINE', 'SPATIAL_3D'];
-const PART2_CONDITIONS: Part2Condition[] = ['TRADITIONAL_PERSISTENT', 'GAZE_CONTINGENT_3D'];
+const PART2_CONDITIONS: Part2Condition[] = [
+  'TRADITIONAL_PERSISTENT',
+  'STEREO_PERSISTENT',
+  'SPATIAL_3D_PERSISTENT',
+  'GAZE_CONTINGENT_3D'
+];
 
 const ZONE_SHORT: Record<string, string> = {
   LEFT_MIRROR: 'LEFT',
@@ -67,29 +72,44 @@ function summarizeParticipantTrials(
   if (sub.length === 0) {
     return {
       accPct: null,
+      firstGlanceAccPct: null,
       fbRevPct: null,
       meanRtMs: null,
+      meanWrongAttempts: null,
       meanAlarmMs: null,
       meanWastedMs: null,
       meanEyesOffRoadMs: null
     };
   }
   const accPct = round1((sub.filter((t) => t.is_correct).length / sub.length) * 100);
+  const firstGlanceAccPct = round1(
+    (sub.filter((t) => t.is_correct && (t.wrong_attempts_count ?? 0) === 0).length / sub.length) * 100
+  );
   const fbRevPct = round1((sub.filter((t) => t.is_front_back_reversal).length / sub.length) * 100);
   const rts = sub.map((t) => t.confirmed_rt_ms).filter((v): v is number => v !== null);
   const meanRtMs = rts.length > 0 ? Math.round(meanOf(rts)) : null;
+  const meanWrongAttempts = Math.round(meanOf(sub.map((t) => t.wrong_attempts_count ?? 0)) * 100) / 100;
   const meanAlarmMs = Math.round(meanOf(sub.map((t) => t.alarm_duration_ms)));
   const meanWastedMs = Math.round(meanOf(sub.map((t) => t.wasted_alarm_ms)));
   const meanEyesOffRoadMs = Math.round(meanOf(sub.map((t) => t.eyes_off_road_ms)));
-  return { accPct, fbRevPct, meanRtMs, meanAlarmMs, meanWastedMs, meanEyesOffRoadMs };
+  return {
+    accPct,
+    firstGlanceAccPct,
+    fbRevPct,
+    meanRtMs,
+    meanWrongAttempts,
+    meanAlarmMs,
+    meanWastedMs,
+    meanEyesOffRoadMs
+  };
 }
 
 function buildOverviewSheet(sessions: ExportableSession[]): SheetRows {
   const p1Metrics = PART1_CONDITIONS.map((c) => aggregateByCondition(sessions, 1, c));
   const p2Metrics = PART2_CONDITIONS.map((c) => aggregateByCondition(sessions, 2, c));
   const trad = p2Metrics[0];
-  const gaze = p2Metrics[1];
-  const alarmSavedMs = Math.max(0, trad.meanAlarmDurationMs - gaze.meanAlarmDurationMs);
+  const gaze = p2Metrics[3];
+  const alarmSavedMs = trad.meanAlarmDurationMs - gaze.meanAlarmDurationMs;
   const alarmSavedPct =
     trad.meanAlarmDurationMs > 0 ? round1((alarmSavedMs / trad.meanAlarmDurationMs) * 100) : 0;
 
@@ -134,12 +154,16 @@ function buildOverviewSheet(sessions: ExportableSession[]): SheetRows {
   });
 
   rows.push([]);
-  rows.push(['PART 2: ALARM FATIGUE & GAZE VERIFICATION BY CONDITION']);
+  rows.push(['UNIFIED / PART 2: CLOSED-LOOP SPATIAL & GAZE-CONTINGENT EVALUATION']);
   rows.push([
     'Condition Label',
     'Condition Code',
     'Participants (n)',
     'Total Trials',
+    'Confirmed Accuracy (%)',
+    'First-Glance Accuracy (%)',
+    'Mean Wrong Glances',
+    'Mean RT (ms)',
     'Mean Alarm Duration (ms)',
     'Mean Wasted Post-Glance Blare (ms)',
     'Mean Beep Pulses',
@@ -152,6 +176,10 @@ function buildOverviewSheet(sessions: ExportableSession[]): SheetRows {
       m.condition,
       m.participantCount,
       m.trialCount,
+      m.accuracyPct,
+      m.firstGlanceAccuracyPct,
+      m.meanWrongAttempts,
+      m.meanRtMs,
       m.meanAlarmDurationMs,
       m.meanWastedAlarmMs,
       m.meanBeepPulses,
@@ -160,7 +188,7 @@ function buildOverviewSheet(sessions: ExportableSession[]): SheetRows {
   });
 
   rows.push([]);
-  rows.push(['PART 2 ALARM DURATION REDUCTION (TRADITIONAL vs GAZE-CONTINGENT 3D)']);
+  rows.push(['ALARM DURATION REDUCTION (TRADITIONAL vs GAZE-CONTINGENT 3D)']);
   rows.push(['Alarm Duration Saved (ms)', alarmSavedMs]);
   rows.push(['Alarm Duration Saved (%)', alarmSavedPct]);
 
@@ -171,6 +199,7 @@ function buildParticipantSummarySheet(sessions: ExportableSession[]): SheetRows 
   const rows: SheetRows = [
     [
       'participant_id',
+      'study_version',
       'session_id',
       'source',
       'sync_status',
@@ -198,10 +227,22 @@ function buildParticipantSummarySheet(sessions: ExportableSession[]): SheetRows 
       'spatial3d_acc_pct',
       'spatial3d_fb_rev_pct',
       'spatial3d_mean_rt_ms',
+      'trad_first_glance_acc_pct',
       'trad_alarm_ms',
       'trad_wasted_ms',
       'trad_confirmed_rt_ms',
       'trad_eyes_off_road_ms',
+      'stereo_pers_first_glance_acc_pct',
+      'stereo_pers_alarm_ms',
+      'stereo_pers_wasted_ms',
+      'stereo_pers_confirmed_rt_ms',
+      'stereo_pers_eyes_off_road_ms',
+      'spatial3d_pers_first_glance_acc_pct',
+      'spatial3d_pers_alarm_ms',
+      'spatial3d_pers_wasted_ms',
+      'spatial3d_pers_confirmed_rt_ms',
+      'spatial3d_pers_eyes_off_road_ms',
+      'gaze3d_first_glance_acc_pct',
       'gaze3d_alarm_ms',
       'gaze3d_wasted_ms',
       'gaze3d_confirmed_rt_ms',
@@ -216,6 +257,8 @@ function buildParticipantSummarySheet(sessions: ExportableSession[]): SheetRows 
     const stereo = summarizeParticipantTrials(trials, 1, 'STEREO_BASELINE');
     const spatial = summarizeParticipantTrials(trials, 1, 'SPATIAL_3D');
     const trad = summarizeParticipantTrials(trials, 2, 'TRADITIONAL_PERSISTENT');
+    const stereoPers = summarizeParticipantTrials(trials, 2, 'STEREO_PERSISTENT');
+    const spatialPers = summarizeParticipantTrials(trials, 2, 'SPATIAL_3D_PERSISTENT');
     const gaze = summarizeParticipantTrials(trials, 2, 'GAZE_CONTINGENT_3D');
 
     const notesText = s.notes
@@ -227,6 +270,7 @@ function buildParticipantSummarySheet(sessions: ExportableSession[]): SheetRows 
 
     rows.push([
       s.participant_id,
+      s.study_version || 'v1',
       s.session_id || '',
       s.source || 'LOCAL_BROWSER',
       s.sync_status || 'PENDING',
@@ -254,10 +298,22 @@ function buildParticipantSummarySheet(sessions: ExportableSession[]): SheetRows 
       spatial.accPct,
       spatial.fbRevPct,
       spatial.meanRtMs,
+      trad.firstGlanceAccPct,
       trad.meanAlarmMs,
       trad.meanWastedMs,
       trad.meanRtMs,
       trad.meanEyesOffRoadMs,
+      stereoPers.firstGlanceAccPct,
+      stereoPers.meanAlarmMs,
+      stereoPers.meanWastedMs,
+      stereoPers.meanRtMs,
+      stereoPers.meanEyesOffRoadMs,
+      spatialPers.firstGlanceAccPct,
+      spatialPers.meanAlarmMs,
+      spatialPers.meanWastedMs,
+      spatialPers.meanRtMs,
+      spatialPers.meanEyesOffRoadMs,
+      gaze.firstGlanceAccPct,
       gaze.meanAlarmMs,
       gaze.meanWastedMs,
       gaze.meanRtMs,
@@ -439,6 +495,12 @@ function buildSurveySummarySheet(sessions: ExportableSession[]): SheetRows {
 function buildPairedStatsSheet(sessions: ExportableSession[]): SheetRows {
   const accRatio = (trials: StudyTrialRecord[]) =>
     trials.length ? (trials.filter((t) => t.is_correct).length / trials.length) * 100 : null;
+  const firstGlanceRatio = (trials: StudyTrialRecord[]) =>
+    trials.length
+      ? (trials.filter((t) => t.is_correct && (t.wrong_attempts_count ?? 0) === 0).length /
+          trials.length) *
+        100
+      : null;
   const fbRatio = (trials: StudyTrialRecord[]) =>
     trials.length ? (trials.filter((t) => t.is_front_back_reversal).length / trials.length) * 100 : null;
   const meanRt = (trials: StudyTrialRecord[]) => {
@@ -451,6 +513,87 @@ function buildPairedStatsSheet(sessions: ExportableSession[]): SheetRows {
     trials.length ? trials.reduce((a, b) => a + b.wasted_alarm_ms, 0) / trials.length : null;
 
   const comparisons = [
+    computePairedComparison(
+      sessions,
+      'Unified First-Glance Accuracy (%)',
+      '1st-Glance %',
+      2,
+      'TRADITIONAL_PERSISTENT',
+      'STEREO_PERSISTENT',
+      firstGlanceRatio
+    ),
+    computePairedComparison(
+      sessions,
+      'Unified Mirror Reaction Time (ms)',
+      'Mean RT (ms)',
+      2,
+      'TRADITIONAL_PERSISTENT',
+      'STEREO_PERSISTENT',
+      meanRt
+    ),
+    computePairedComparison(
+      sessions,
+      'Unified Mirror Reaction Time (ms)',
+      'Mean RT (ms)',
+      2,
+      'STEREO_PERSISTENT',
+      'GAZE_CONTINGENT_3D',
+      meanRt
+    ),
+    computePairedComparison(
+      sessions,
+      'Unified Total Alarm Duration (ms)',
+      'Alarm ms',
+      2,
+      'STEREO_PERSISTENT',
+      'GAZE_CONTINGENT_3D',
+      meanAlarm
+    ),
+    computePairedComparison(
+      sessions,
+      'Unified Wasted Post-Glance Alarm (ms)',
+      'Wasted ms',
+      2,
+      'STEREO_PERSISTENT',
+      'GAZE_CONTINGENT_3D',
+      meanWasted
+    ),
+    computePairedComparison(
+      sessions,
+      'Unified First-Glance Accuracy (%)',
+      '1st-Glance %',
+      2,
+      'TRADITIONAL_PERSISTENT',
+      'GAZE_CONTINGENT_3D',
+      firstGlanceRatio
+    ),
+    computePairedComparison(
+      sessions,
+      'Unified Mirror Reaction Time (ms)',
+      'Mean RT (ms)',
+      2,
+      'TRADITIONAL_PERSISTENT',
+      'GAZE_CONTINGENT_3D',
+      meanRt
+    ),
+    computePairedComparison(
+      sessions,
+      'Total Alarm Duration (ms)',
+      'Alarm ms',
+      2,
+      'TRADITIONAL_PERSISTENT',
+      'GAZE_CONTINGENT_3D',
+      meanAlarm
+    ),
+    computePairedComparison(
+      sessions,
+      'Wasted Post-Glance Alarm (ms)',
+      'Wasted ms',
+      2,
+      'TRADITIONAL_PERSISTENT',
+      'GAZE_CONTINGENT_3D',
+      meanWasted
+    ),
     computePairedComparison(
       sessions,
       'Part 1 Localization Accuracy (%)',
@@ -486,24 +629,6 @@ function buildPairedStatsSheet(sessions: ExportableSession[]): SheetRows {
       'STEREO_BASELINE',
       'SPATIAL_3D',
       meanRt
-    ),
-    computePairedComparison(
-      sessions,
-      'Total Alarm Duration (ms)',
-      'Alarm ms',
-      2,
-      'TRADITIONAL_PERSISTENT',
-      'GAZE_CONTINGENT_3D',
-      meanAlarm
-    ),
-    computePairedComparison(
-      sessions,
-      'Wasted Post-Glance Alarm (ms)',
-      'Wasted ms',
-      2,
-      'TRADITIONAL_PERSISTENT',
-      'GAZE_CONTINGENT_3D',
-      meanWasted
     )
   ];
 

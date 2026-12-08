@@ -70,11 +70,17 @@ const ZONE_SHORT: Record<string, string> = {
   TIMEOUT: 'T/O'
 };
 
-const CHART_BAR_COLOR: Record<Part1Condition, string> = {
+const CHART_BAR_COLOR: Record<StudyConditionType, string> = {
   MONO_BASELINE: '#52525b',
   STEREO_BASELINE: '#a1a1aa',
-  SPATIAL_3D: '#38bdf8'
+  SPATIAL_3D: '#38bdf8',
+  TRADITIONAL_PERSISTENT: '#f87171',
+  STEREO_PERSISTENT: '#fbbf24',
+  SPATIAL_3D_PERSISTENT: '#38bdf8',
+  GAZE_CONTINGENT_3D: '#34d399'
 };
+
+const MIRROR_ZONES_ORDER = ['LEFT_MIRROR', 'RIGHT_MIRROR', 'REAR_MIRROR'] as const;
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose }) => {
   const [passwordInput, setPasswordInput] = useState('');
@@ -93,6 +99,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
   const [importedSessions, setImportedSessions] = useState<AdminSessionRecord[]>([]);
   const [includeLocalFallback, setIncludeLocalFallback] = useState(() => loadAllLocalSessions().length > 0);
   const [excludeTestRuns, setExcludeTestRuns] = useState(true);
+  const [cohortFilter, setCohortFilter] = useState<'ALL' | 'V1' | 'V2'>('ALL');
   const [isLoadingData, setIsLoadingData] = useState(false);
   const [dataError, setDataError] = useState<string | null>(null);
   const [localRefreshTick, setLocalRefreshTick] = useState(0);
@@ -245,10 +252,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
 
   const displaySessions = useMemo(
     () =>
-      excludeTestRuns
-        ? mergedAllSessions.filter((s) => s.participant_id !== 'P_00')
-        : mergedAllSessions,
-    [mergedAllSessions, excludeTestRuns]
+      mergedAllSessions.filter((s) => {
+        if (excludeTestRuns && s.participant_id === 'P_00') return false;
+        if (cohortFilter === 'V1') return !s.study_version || s.study_version === 'v1';
+        if (cohortFilter === 'V2') {
+          return s.study_version === 'v2' || s.study_version === 'v2_unified';
+        }
+        return true;
+      }),
+    [mergedAllSessions, excludeTestRuns, cohortFilter]
   );
 
   const unsyncedSessions = useMemo(
@@ -384,7 +396,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
   };
 
   const part1Conditions: Part1Condition[] = ['MONO_BASELINE', 'STEREO_BASELINE', 'SPATIAL_3D'];
-  const part2Conditions: Part2Condition[] = ['TRADITIONAL_PERSISTENT', 'GAZE_CONTINGENT_3D'];
+  const part2Conditions: Part2Condition[] = [
+    'TRADITIONAL_PERSISTENT',
+    'STEREO_PERSISTENT',
+    'SPATIAL_3D_PERSISTENT',
+    'GAZE_CONTINGENT_3D'
+  ];
 
   const p1Metrics = useMemo(
     () => part1Conditions.map((c) => aggregateByCondition(displaySessions, 1, c)),
@@ -395,9 +412,25 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
     [displaySessions]
   );
 
+  const hasPart1Data = p1Metrics.some((m) => m.trialCount > 0);
+  const activeP2Metrics = p2Metrics.filter(
+    (m) =>
+      m.trialCount > 0 ||
+      m.condition === 'TRADITIONAL_PERSISTENT' ||
+      m.condition === 'GAZE_CONTINGENT_3D' ||
+      (!hasPart1Data && m.condition === 'STEREO_PERSISTENT')
+  );
+  const activeP2Conditions = activeP2Metrics.map((m) => m.condition as Part2Condition);
+
   const pairedStats = useMemo(() => {
     const accRatio = (trials: StudySessionBundle['trials']) =>
       trials.length ? (trials.filter((t) => t.is_correct).length / trials.length) * 100 : null;
+    const firstGlanceRatio = (trials: StudySessionBundle['trials']) =>
+      trials.length
+        ? (trials.filter((t) => t.is_correct && (t.wrong_attempts_count ?? 0) === 0).length /
+            trials.length) *
+          100
+        : null;
     const fbRatio = (trials: StudySessionBundle['trials']) =>
       trials.length ? (trials.filter((t) => t.is_front_back_reversal).length / trials.length) * 100 : null;
     const meanRt = (trials: StudySessionBundle['trials']) => {
@@ -409,7 +442,122 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
     const meanWasted = (trials: StudySessionBundle['trials']) =>
       trials.length ? trials.reduce((a, b) => a + b.wasted_alarm_ms, 0) / trials.length : null;
 
-    return [
+    const hasStereoPers = p2Metrics[1].trialCount > 0;
+    const hasSpatialPers = p2Metrics[2].trialCount > 0;
+
+    const stereoTests = hasStereoPers
+      ? [
+          computePairedComparison(
+            displaySessions,
+            'First-Glance Accuracy (%)',
+            '1st-Glance %',
+            2,
+            'TRADITIONAL_PERSISTENT',
+            'STEREO_PERSISTENT',
+            firstGlanceRatio
+          ),
+          computePairedComparison(
+            displaySessions,
+            'Mirror Reaction Time (ms)',
+            'Mean RT (ms)',
+            2,
+            'TRADITIONAL_PERSISTENT',
+            'STEREO_PERSISTENT',
+            meanRt
+          ),
+          computePairedComparison(
+            displaySessions,
+            'Mirror Reaction Time (ms)',
+            'Mean RT (ms)',
+            2,
+            'STEREO_PERSISTENT',
+            'GAZE_CONTINGENT_3D',
+            meanRt
+          ),
+          computePairedComparison(
+            displaySessions,
+            'Total Alarm Duration (ms)',
+            'Alarm ms',
+            2,
+            'STEREO_PERSISTENT',
+            'GAZE_CONTINGENT_3D',
+            meanAlarm
+          ),
+          computePairedComparison(
+            displaySessions,
+            'Wasted Post-Glance Alarm (ms)',
+            'Wasted ms',
+            2,
+            'STEREO_PERSISTENT',
+            'GAZE_CONTINGENT_3D',
+            meanWasted
+          )
+        ]
+      : [];
+
+    const spatialPersTests = hasSpatialPers
+      ? [
+          computePairedComparison(
+            displaySessions,
+            'First-Glance Accuracy (%)',
+            '1st-Glance %',
+            2,
+            'TRADITIONAL_PERSISTENT',
+            'SPATIAL_3D_PERSISTENT',
+            firstGlanceRatio
+          ),
+          computePairedComparison(
+            displaySessions,
+            'Total Alarm Duration (ms)',
+            'Alarm ms',
+            2,
+            'SPATIAL_3D_PERSISTENT',
+            'GAZE_CONTINGENT_3D',
+            meanAlarm
+          )
+        ]
+      : [];
+
+    const corePart2Tests = [
+      computePairedComparison(
+        displaySessions,
+        'First-Glance Accuracy (%)',
+        '1st-Glance %',
+        2,
+        'TRADITIONAL_PERSISTENT',
+        'GAZE_CONTINGENT_3D',
+        firstGlanceRatio
+      ),
+      computePairedComparison(
+        displaySessions,
+        'Mirror Reaction Time (ms)',
+        'Mean RT (ms)',
+        2,
+        'TRADITIONAL_PERSISTENT',
+        'GAZE_CONTINGENT_3D',
+        meanRt
+      ),
+      computePairedComparison(
+        displaySessions,
+        'Total Alarm Duration (ms)',
+        'Alarm ms',
+        2,
+        'TRADITIONAL_PERSISTENT',
+        'GAZE_CONTINGENT_3D',
+        meanAlarm
+      ),
+      computePairedComparison(
+        displaySessions,
+        'Wasted Post-Glance Alarm (ms)',
+        'Wasted ms',
+        2,
+        'TRADITIONAL_PERSISTENT',
+        'GAZE_CONTINGENT_3D',
+        meanWasted
+      )
+    ];
+
+    const part1Tests = [
       computePairedComparison(
         displaySessions,
         'Part 1 Localization Accuracy (%)',
@@ -445,35 +593,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
         'STEREO_BASELINE',
         'SPATIAL_3D',
         meanRt
-      ),
-      computePairedComparison(
-        displaySessions,
-        'Total Alarm Duration (ms)',
-        'Alarm ms',
-        2,
-        'TRADITIONAL_PERSISTENT',
-        'GAZE_CONTINGENT_3D',
-        meanAlarm
-      ),
-      computePairedComparison(
-        displaySessions,
-        'Wasted Post-Glance Alarm (ms)',
-        'Wasted ms',
-        2,
-        'TRADITIONAL_PERSISTENT',
-        'GAZE_CONTINGENT_3D',
-        meanWasted
       )
     ];
-  }, [displaySessions]);
+
+    return hasPart1Data
+      ? [...stereoTests, ...spatialPersTests, ...corePart2Tests, ...part1Tests]
+      : [...stereoTests, ...spatialPersTests, ...corePart2Tests];
+  }, [displaySessions, hasPart1Data, p2Metrics]);
 
   const p1SurveyAgg = useMemo(
     () => aggregateSurveys(displaySessions, 1, part1Conditions),
     [displaySessions]
   );
   const p2SurveyAgg = useMemo(
-    () => aggregateSurveys(displaySessions, 2, part2Conditions),
-    [displaySessions]
+    () => aggregateSurveys(displaySessions, 2, activeP2Conditions),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [displaySessions, activeP2Conditions.join('|')]
   );
 
   const qualitativeNotes = useMemo(() => {
@@ -568,8 +703,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
   const stereoM = p1Metrics[1];
   const spatialM = p1Metrics[2];
   const tradM = p2Metrics[0];
-  const gazeM = p2Metrics[1];
-  const alarmSavedMs = Math.max(0, tradM.meanAlarmDurationMs - gazeM.meanAlarmDurationMs);
+  const stereoPersM = p2Metrics[1];
+  const spatialPersM = p2Metrics[2];
+  const gazeM = p2Metrics[3];
+  const alarmSavedMs = tradM.meanAlarmDurationMs - gazeM.meanAlarmDurationMs;
   const alarmSavedPct =
     tradM.meanAlarmDurationMs > 0
       ? Math.round((alarmSavedMs / tradM.meanAlarmDurationMs) * 100)
@@ -724,6 +861,29 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex h-7 items-center rounded-full border border-border bg-background/60 p-0.5 font-mono text-[10.5px]">
+            {(
+              [
+                { id: 'ALL' as const, label: 'All' },
+                { id: 'V1' as const, label: 'v1 Pilot' },
+                { id: 'V2' as const, label: 'v2 Unified' }
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setCohortFilter(opt.id)}
+                className={`cursor-pointer rounded-full px-2 py-0.5 transition-colors ${
+                  cohortFilter === opt.id
+                    ? 'bg-secondary text-foreground'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
           <button
             type="button"
             role="switch"
@@ -880,56 +1040,88 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
                 {displaySessions.length}
               </div>
               <div className="mt-1 font-mono text-[11px] text-muted-foreground">
-                P1 {displaySessions.filter((s) => s.part1_completed).length} · P2{' '}
-                {displaySessions.filter((s) => s.part2_completed).length}
+                {hasPart1Data
+                  ? `P1 ${displaySessions.filter((s) => s.part1_completed).length} · P2 ${displaySessions.filter((s) => s.part2_completed).length}`
+                  : `Completed ${displaySessions.filter((s) => s.part2_completed).length}/${displaySessions.length}`}
               </div>
             </div>
 
             <div className="p-4">
               <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-tertiary">
-                3D Spatial Accuracy
+                {hasPart1Data ? '3D Spatial Accuracy' : '3D 1st-Glance Acc'}
               </div>
               <div className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-brand">
-                {spatialM.trialCount > 0 ? `${spatialM.accuracyPct}%` : '—'}
+                {hasPart1Data
+                  ? spatialM.trialCount > 0
+                    ? `${spatialM.accuracyPct}%`
+                    : '—'
+                  : gazeM.trialCount > 0
+                    ? `${gazeM.firstGlanceAccuracyPct}%`
+                    : '—'}
               </div>
               <div className="mt-1 font-mono text-[11px] text-muted-foreground">
-                Mono {monoM.trialCount > 0 ? `${monoM.accuracyPct}%` : '—'} · Stereo{' '}
-                {stereoM.trialCount > 0 ? `${stereoM.accuracyPct}%` : '—'}
+                {hasPart1Data
+                  ? `Mono ${monoM.trialCount > 0 ? `${monoM.accuracyPct}%` : '—'} · Stereo ${stereoM.trialCount > 0 ? `${stereoM.accuracyPct}%` : '—'}`
+                  : `Mono ${tradM.trialCount > 0 ? `${tradM.firstGlanceAccuracyPct}%` : '—'} · Stereo ${stereoPersM.trialCount > 0 ? `${stereoPersM.firstGlanceAccuracyPct}%` : '—'}`}
               </div>
             </div>
 
             <div className="p-4">
               <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-tertiary">
-                Front–Back Reversals
+                {hasPart1Data ? 'Front–Back Reversals' : 'Wrong Glances / Trial'}
               </div>
               <div className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-success">
-                {spatialM.trialCount > 0 ? `${spatialM.frontBackReversalPct}%` : '—'}
+                {hasPart1Data
+                  ? spatialM.trialCount > 0
+                    ? `${spatialM.frontBackReversalPct}%`
+                    : '—'
+                  : gazeM.trialCount > 0
+                    ? `${gazeM.meanWrongAttempts}`
+                    : '—'}
               </div>
               <div className="mt-1 font-mono text-[11px] text-muted-foreground">
-                Stereo {stereoM.trialCount > 0 ? `${stereoM.frontBackReversalPct}%` : '—'} · Mono{' '}
-                {monoM.trialCount > 0 ? `${monoM.frontBackReversalPct}%` : '—'}
+                {hasPart1Data
+                  ? `Stereo ${stereoM.trialCount > 0 ? `${stereoM.frontBackReversalPct}%` : '—'} · Mono ${monoM.trialCount > 0 ? `${monoM.frontBackReversalPct}%` : '—'}`
+                  : `Mono ${tradM.trialCount > 0 ? `${tradM.meanWrongAttempts}` : '—'} · Stereo ${stereoPersM.trialCount > 0 ? `${stereoPersM.meanWrongAttempts}` : '—'}`}
               </div>
             </div>
 
             <div className="p-4">
               <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-tertiary">
-                3D Spatial Mean RT
+                {hasPart1Data ? '3D Spatial Mean RT' : 'Gaze-3D Mean RT'}
               </div>
               <div className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-foreground">
-                {spatialM.trialCount > 0 ? `${spatialM.meanRtMs} ms` : '—'}
+                {hasPart1Data
+                  ? spatialM.trialCount > 0
+                    ? `${spatialM.meanRtMs} ms`
+                    : '—'
+                  : gazeM.trialCount > 0
+                    ? `${gazeM.meanRtMs} ms`
+                    : '—'}
               </div>
               <div className="mt-1 font-mono text-[11px] text-muted-foreground">
-                Med {spatialM.trialCount > 0 ? `${spatialM.medianRtMs}ms` : '—'} · Stereo{' '}
-                {stereoM.trialCount > 0 ? `${stereoM.meanRtMs}ms` : '—'}
+                {hasPart1Data
+                  ? `Med ${spatialM.trialCount > 0 ? `${spatialM.medianRtMs}ms` : '—'} · Stereo ${stereoM.trialCount > 0 ? `${stereoM.meanRtMs}ms` : '—'}`
+                  : `Mono ${tradM.trialCount > 0 ? `${tradM.meanRtMs}ms` : '—'} · Stereo ${stereoPersM.trialCount > 0 ? `${stereoPersM.meanRtMs}ms` : '—'}`}
               </div>
             </div>
 
             <div className="p-4">
               <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-tertiary">
-                Alarm Duration Saved
+                Alarm Duration Delta
               </div>
-              <div className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-success">
-                {tradM.trialCount > 0 && gazeM.trialCount > 0 ? `-${alarmSavedPct}%` : '—'}
+              <div
+                className={`mt-1.5 font-mono text-2xl font-semibold tabular-nums ${
+                  tradM.trialCount > 0 && gazeM.trialCount > 0 && alarmSavedMs < 0
+                    ? 'text-danger'
+                    : 'text-success'
+                }`}
+              >
+                {tradM.trialCount > 0 && gazeM.trialCount > 0
+                  ? alarmSavedMs >= 0
+                    ? `-${alarmSavedPct}%`
+                    : `+${Math.abs(alarmSavedPct)}%`
+                  : '—'}
               </div>
               <div className="mt-1 font-mono text-[11px] text-muted-foreground">
                 {tradM.trialCount > 0 ? `${tradM.meanAlarmDurationMs}ms` : '—'} →{' '}
@@ -944,10 +1136,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
               emptyAnalyticsCard
             ) : (
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                {/* Chart 1: Accuracy & Reversal */}
+                {/* Chart 1: Accuracy (Part 1 or Unified 3-System Mirror First-Glance vs Confirmed) */}
                 <div className="rounded-[10px] border border-border bg-card p-5">
                   <div className="mb-3 border-b border-border pb-2.5 font-mono text-[10.5px] uppercase tracking-[0.06em] text-muted-foreground">
-                    Part 1: Localization Accuracy vs. Front–Back Reversals (%)
+                    {hasPart1Data
+                      ? 'Part 1: Localization Accuracy vs. Front–Back Reversals (%)'
+                      : 'Unified Study: Confirmed vs. First-Glance Mirror Accuracy (%)'}
                   </div>
                   <svg viewBox="0 0 500 240" className="h-[220px] w-full">
                     {[0, 25, 50, 75, 100].map((v) => {
@@ -968,20 +1162,40 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
                         </g>
                       );
                     })}
-                    {p1Metrics.map((m, idx) => {
-                      const cx = 115 + idx * 140;
-                      const accH = (m.accuracyPct / 100) * 165;
-                      const fbH = (m.frontBackReversalPct / 100) * 165;
-                      const color = CHART_BAR_COLOR[m.condition as Part1Condition];
+                    {(hasPart1Data ? p1Metrics : activeP2Metrics).map((m, idx, arr) => {
+                      const step = arr.length === 2 ? 185 : 140;
+                      const startX = arr.length === 2 ? 165 : 115;
+                      const cx = startX + idx * step;
+                      const primaryVal = hasPart1Data ? m.accuracyPct : m.firstGlanceAccuracyPct;
+                      const secondaryVal = hasPart1Data ? m.frontBackReversalPct : m.accuracyPct;
+                      const h1 = (primaryVal / 100) * 165;
+                      const h2 = (secondaryVal / 100) * 165;
+                      const color = CHART_BAR_COLOR[m.condition];
                       return (
                         <g key={m.condition}>
-                          <rect x={cx - 34} y={195 - accH} width={30} height={accH} rx={3} fill={color} />
-                          <text x={cx - 19} y={189 - accH} fill="#fafafa" fontSize={10.5} fontWeight={600} fontFamily="var(--font-mono)" textAnchor="middle">
-                            {m.accuracyPct}%
+                          <rect x={cx - 34} y={195 - h1} width={30} height={h1} rx={3} fill={color} />
+                          <text x={cx - 19} y={189 - h1} fill="#fafafa" fontSize={10.5} fontWeight={600} fontFamily="var(--font-mono)" textAnchor="middle">
+                            {primaryVal}%
                           </text>
-                          <rect x={cx + 4} y={195 - fbH} width={30} height={fbH} rx={3} fill="#f87171" opacity={0.85} />
-                          <text x={cx + 19} y={189 - fbH} fill="#f87171" fontSize={10.5} fontWeight={600} fontFamily="var(--font-mono)" textAnchor="middle">
-                            {m.frontBackReversalPct}%
+                          <rect
+                            x={cx + 4}
+                            y={195 - h2}
+                            width={30}
+                            height={h2}
+                            rx={3}
+                            fill={hasPart1Data ? '#f87171' : '#52525b'}
+                            opacity={0.85}
+                          />
+                          <text
+                            x={cx + 19}
+                            y={189 - h2}
+                            fill={hasPart1Data ? '#f87171' : '#d4d4d8'}
+                            fontSize={10.5}
+                            fontWeight={600}
+                            fontFamily="var(--font-mono)"
+                            textAnchor="middle"
+                          >
+                            {secondaryVal}%
                           </text>
                           <text x={cx} y={216} fill="#a1a1aa" fontSize={11} fontWeight={500} textAnchor="middle">
                             {CONDITION_META[m.condition].shortLabel}
@@ -989,22 +1203,29 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
                         </g>
                       );
                     })}
-                    <rect x={280} y={10} width={10} height={10} rx={2} fill="#38bdf8" />
-                    <text x={295} y={19} fill="#a1a1aa" fontSize={10}>Accuracy %</text>
-                    <rect x={375} y={10} width={10} height={10} rx={2} fill="#f87171" />
-                    <text x={390} y={19} fill="#a1a1aa" fontSize={10}>Front–Back Rev %</text>
+                    <rect x={255} y={10} width={10} height={10} rx={2} fill="#38bdf8" />
+                    <text x={270} y={19} fill="#a1a1aa" fontSize={10}>
+                      {hasPart1Data ? 'Accuracy %' : '1st-Glance %'}
+                    </text>
+                    <rect x={365} y={10} width={10} height={10} rx={2} fill={hasPart1Data ? '#f87171' : '#52525b'} />
+                    <text x={380} y={19} fill="#a1a1aa" fontSize={10}>
+                      {hasPart1Data ? 'Front–Back Rev %' : 'Confirmed %'}
+                    </text>
                   </svg>
                 </div>
 
                 {/* Chart 2: Reaction Time */}
                 <div className="rounded-[10px] border border-border bg-card p-5">
                   <div className="mb-3 border-b border-border pb-2.5 font-mono text-[10.5px] uppercase tracking-[0.06em] text-muted-foreground">
-                    Part 1: Mean &amp; Median Reaction Time (ms)
+                    {hasPart1Data
+                      ? 'Part 1: Mean & Median Reaction Time (ms)'
+                      : 'Unified Study: Mean & Median Mirror RT (ms)'}
                   </div>
                   {(() => {
+                    const rtSeries = hasPart1Data ? p1Metrics : activeP2Metrics;
                     const maxRt = Math.max(
                       1500,
-                      ...p1Metrics.map((m) => Math.max(m.meanRtMs, m.medianRtMs) * 1.15)
+                      ...rtSeries.map((m) => Math.max(m.meanRtMs, m.medianRtMs) * 1.15)
                     );
                     return (
                       <svg viewBox="0 0 500 240" className="h-[220px] w-full">
@@ -1027,11 +1248,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
                             </g>
                           );
                         })}
-                        {p1Metrics.map((m, idx) => {
-                          const cx = 120 + idx * 135;
+                        {rtSeries.map((m, idx, arr) => {
+                          const step = arr.length === 2 ? 185 : 135;
+                          const startX = arr.length === 2 ? 165 : 120;
+                          const cx = startX + idx * step;
                           const meanH = (m.meanRtMs / maxRt) * 165;
                           const medH = (m.medianRtMs / maxRt) * 165;
-                          const color = CHART_BAR_COLOR[m.condition as Part1Condition];
+                          const color = CHART_BAR_COLOR[m.condition];
                           return (
                             <g key={m.condition}>
                               <rect x={cx - 34} y={195 - meanH} width={30} height={meanH} rx={3} fill={color} />
@@ -1057,76 +1280,106 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
                   })()}
                 </div>
 
-                {/* Chart 3: Part 2 Alarm Fatigue */}
+                {/* Chart 3: Alarm Fatigue & Wasted Post-Glance Blare */}
                 <div className="rounded-[10px] border border-border bg-card p-5 lg:col-span-2">
                   <div className="mb-4 border-b border-border pb-2.5 font-mono text-[10.5px] uppercase tracking-[0.06em] text-muted-foreground">
-                    Part 2: Alarm Duration &amp; Wasted Post-Glance Blare (ms)
+                    {hasPart1Data ? 'Part 2 / Unified: ' : 'Unified Study: '}
+                    Alarm Duration &amp; Wasted Post-Glance Blare (ms)
                   </div>
-                  <div className="grid grid-cols-1 items-center gap-6 lg:grid-cols-12">
-                    <svg viewBox="0 0 600 175" className="h-[170px] w-full lg:col-span-7">
-                      {[0, 1000, 2000, 3000, 3500].map((ms) => {
-                        const x = 140 + (ms / 3800) * 430;
-                        return (
-                          <g key={ms}>
-                            <line
-                              x1={x}
-                              x2={x}
-                              y1={24}
-                              y2={135}
-                              stroke="rgba(255,255,255,0.06)"
-                              strokeDasharray="2 3"
-                            />
-                            <text x={x} y={152} fill="#71717a" fontSize={10} fontFamily="var(--font-mono)" textAnchor="middle">
-                              {ms} ms
-                            </text>
-                          </g>
-                        );
-                      })}
-                      {p2Metrics.map((m, idx) => {
-                        const y = 44 + idx * 54;
-                        const usefulMs = Math.max(0, m.meanAlarmDurationMs - m.meanWastedAlarmMs);
-                        const usefulW = (usefulMs / 3800) * 430;
-                        const wastedW = (m.meanWastedAlarmMs / 3800) * 430;
-                        return (
-                          <g key={m.condition}>
-                            <text x={130} y={y + 19} fill="#e4e4e7" fontSize={11.5} fontWeight={500} textAnchor="end">
-                              {CONDITION_META[m.condition].shortLabel}
-                            </text>
-                            <rect x={140} y={y} width={usefulW} height={24} rx={3} fill="#34d399" />
-                            <rect x={140 + usefulW} y={y} width={wastedW} height={24} rx={3} fill="#f87171" />
-                            <text x={148 + usefulW + wastedW} y={y + 16} fill="#fafafa" fontSize={10.5} fontFamily="var(--font-mono)">
-                              {m.meanAlarmDurationMs} ms ({m.meanBeepPulses} pulses)
-                            </text>
-                          </g>
-                        );
-                      })}
-                      <rect x={140} y={4} width={10} height={10} rx={2} fill="#34d399" />
-                      <text x={155} y={13} fill="#a1a1aa" fontSize={10}>Useful alert until gaze check</text>
-                      <rect x={340} y={4} width={10} height={10} rx={2} fill="#f87171" />
-                      <text x={355} y={13} fill="#a1a1aa" fontSize={10}>Wasted post-glance blare</text>
-                    </svg>
+                  {(() => {
+                    const maxAlarmAxis = Math.max(
+                      3600,
+                      Math.ceil(Math.max(...activeP2Metrics.map((m) => m.meanAlarmDurationMs), 3200) / 500) * 500 + 600
+                    );
+                    const ticks = [0, 0.25, 0.5, 0.75, 1].map((r) => Math.round((r * maxAlarmAxis) / 100) * 100);
+                    const chartH = activeP2Metrics.length >= 3 ? 215 : 175;
+                    const axisBottom = activeP2Metrics.length >= 3 ? 178 : 135;
+                    return (
+                      <div className="grid grid-cols-1 items-center gap-6 lg:grid-cols-12">
+                        <svg viewBox={`0 0 640 ${chartH}`} className="h-[195px] w-full lg:col-span-7">
+                          {ticks.map((ms) => {
+                            const x = 140 + (ms / maxAlarmAxis) * 355;
+                            return (
+                              <g key={ms}>
+                                <line
+                                  x1={x}
+                                  x2={x}
+                                  y1={24}
+                                  y2={axisBottom}
+                                  stroke="rgba(255,255,255,0.06)"
+                                  strokeDasharray="2 3"
+                                />
+                                <text x={x} y={axisBottom + 17} fill="#71717a" fontSize={10} fontFamily="var(--font-mono)" textAnchor="middle">
+                                  {ms} ms
+                                </text>
+                              </g>
+                            );
+                          })}
+                          {activeP2Metrics.map((m, idx) => {
+                            const y = 38 + idx * 46;
+                            const usefulMs = Math.max(0, m.meanAlarmDurationMs - m.meanWastedAlarmMs);
+                            const usefulW = (usefulMs / maxAlarmAxis) * 355;
+                            const wastedW = (m.meanWastedAlarmMs / maxAlarmAxis) * 355;
+                            return (
+                              <g key={m.condition}>
+                                <text x={130} y={y + 17} fill="#e4e4e7" fontSize={11.5} fontWeight={500} textAnchor="end">
+                                  {CONDITION_META[m.condition].shortLabel}
+                                </text>
+                                <rect x={140} y={y} width={usefulW} height={24} rx={3} fill="#34d399" />
+                                <rect x={140 + usefulW} y={y} width={wastedW} height={24} rx={3} fill="#f87171" />
+                                <text x={148 + usefulW + wastedW} y={y + 16} fill="#fafafa" fontSize={10.5} fontFamily="var(--font-mono)">
+                                  {m.meanAlarmDurationMs} ms ({m.meanBeepPulses} pulses)
+                                </text>
+                              </g>
+                            );
+                          })}
+                          <rect x={140} y={4} width={10} height={10} rx={2} fill="#34d399" />
+                          <text x={155} y={13} fill="#a1a1aa" fontSize={10}>Useful alert until gaze check</text>
+                          <rect x={340} y={4} width={10} height={10} rx={2} fill="#f87171" />
+                          <text x={355} y={13} fill="#a1a1aa" fontSize={10}>Wasted post-glance blare</text>
+                        </svg>
 
-                    <div className="divide-y divide-border overflow-hidden rounded-md border border-border bg-background/40 lg:col-span-5">
-                      <div className="flex items-baseline justify-between gap-2 px-3.5 py-2.5 text-xs">
-                        <span className="text-muted-foreground">Traditional Persistent</span>
-                        <span className="font-mono font-semibold tabular-nums text-danger">
-                          {tradM.meanAlarmDurationMs} ms (wasted {tradM.meanWastedAlarmMs} ms)
-                        </span>
+                        <div className="divide-y divide-border overflow-hidden rounded-md border border-border bg-background/40 lg:col-span-5">
+                          <div className="flex items-baseline justify-between gap-2 px-3.5 py-2.5 text-xs">
+                            <span className="text-muted-foreground">Mono Persistent</span>
+                            <span className="font-mono font-semibold tabular-nums text-danger">
+                              {tradM.meanAlarmDurationMs} ms (wasted {tradM.meanWastedAlarmMs} ms)
+                            </span>
+                          </div>
+                          {stereoPersM.trialCount > 0 && (
+                            <div className="flex items-baseline justify-between gap-2 px-3.5 py-2.5 text-xs">
+                              <span className="text-muted-foreground">Stereo Persistent</span>
+                              <span className="font-mono font-semibold tabular-nums text-warning">
+                                {stereoPersM.meanAlarmDurationMs} ms (wasted {stereoPersM.meanWastedAlarmMs} ms)
+                              </span>
+                            </div>
+                          )}
+                          {spatialPersM.trialCount > 0 && (
+                            <div className="flex items-baseline justify-between gap-2 px-3.5 py-2.5 text-xs">
+                              <span className="text-muted-foreground">3D Head-Tracked Persistent</span>
+                              <span className="font-mono font-semibold tabular-nums text-brand">
+                                {spatialPersM.meanAlarmDurationMs} ms (wasted {spatialPersM.meanWastedAlarmMs} ms)
+                              </span>
+                            </div>
+                          )}
+                          <div className="flex items-baseline justify-between gap-2 px-3.5 py-2.5 text-xs">
+                            <span className="text-muted-foreground">Gaze-Contingent 3D</span>
+                            <span className="font-mono font-semibold tabular-nums text-success">
+                              {gazeM.meanAlarmDurationMs} ms (0 ms wasted)
+                            </span>
+                          </div>
+                          <div className="flex items-baseline justify-between gap-2 px-3.5 py-2.5 text-xs">
+                            <span className="text-muted-foreground">Eyes-Off-Road Mean</span>
+                            <span className="font-mono tabular-nums text-foreground">
+                              Mono {tradM.meanEyesOffRoadMs}ms
+                              {stereoPersM.trialCount > 0 ? ` · Stereo ${stereoPersM.meanEyesOffRoadMs}ms` : ''}
+                              {' · '}3D Gaze {gazeM.meanEyesOffRoadMs}ms
+                            </span>
+                          </div>
+                        </div>
                       </div>
-                      <div className="flex items-baseline justify-between gap-2 px-3.5 py-2.5 text-xs">
-                        <span className="text-muted-foreground">Gaze-Contingent 3D</span>
-                        <span className="font-mono font-semibold tabular-nums text-success">
-                          {gazeM.meanAlarmDurationMs} ms (0 ms wasted)
-                        </span>
-                      </div>
-                      <div className="flex items-baseline justify-between gap-2 px-3.5 py-2.5 text-xs">
-                        <span className="text-muted-foreground">Eyes-Off-Road Mean</span>
-                        <span className="font-mono tabular-nums text-foreground">
-                          Trad {tradM.meanEyesOffRoadMs}ms · Gaze {gazeM.meanEyesOffRoadMs}ms
-                        </span>
-                      </div>
-                    </div>
-                  </div>
+                    );
+                  })()}
                 </div>
               </div>
             )
@@ -1138,11 +1391,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
               emptyAnalyticsCard
             ) : (
               <div className="space-y-6">
-                <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-                  {part1Conditions.map((cond) => {
-                    const matrix = buildConfusionMatrix(displaySessions, cond);
+                <div className={`grid grid-cols-1 gap-4 ${(hasPart1Data ? part1Conditions : activeP2Conditions).length >= 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-2'}`}>
+                  {(hasPart1Data ? part1Conditions : activeP2Conditions).map((cond) => {
+                    const matrix = buildConfusionMatrix(displaySessions, cond, hasPart1Data ? 1 : 2);
                     const meta = CONDITION_META[cond];
-                    const cols = [...ZONES_ORDER, 'TIMEOUT'] as const;
+                    const rowZones = hasPart1Data ? ZONES_ORDER : MIRROR_ZONES_ORDER;
+                    const cols = [...rowZones, 'TIMEOUT'] as const;
                     return (
                       <div key={cond} className="rounded-[10px] border border-border bg-card p-4">
                         <div className="mb-3 border-b border-border pb-2 font-mono text-[10.5px] font-semibold uppercase tracking-[0.06em] text-foreground">
@@ -1161,7 +1415,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
                               </tr>
                             </thead>
                             <tbody>
-                              {ZONES_ORDER.map((target) => {
+                              {rowZones.map((target) => {
                                 const row = matrix[target];
                                 const rowSum = cols.reduce((a, z) => a + (row[z] || 0), 0);
                                 return (
@@ -1276,16 +1530,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
               emptyAnalyticsCard
             ) : (
               <div className="space-y-4">
-                <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                <div className={`grid grid-cols-1 gap-4 ${hasPart1Data ? 'lg:grid-cols-2' : ''}`}>
                   {[
+                    ...(hasPart1Data
+                      ? [
+                          {
+                            title: 'Part 1 Survey Means (Initial → Final)',
+                            conds: part1Conditions as StudyConditionType[],
+                            data: p1SurveyAgg
+                          }
+                        ]
+                      : []),
                     {
-                      title: 'Part 1 Survey Means (Initial → Final)',
-                      conds: part1Conditions as StudyConditionType[],
-                      data: p1SurveyAgg
-                    },
-                    {
-                      title: 'Part 2 Survey Means (Initial → Final)',
-                      conds: part2Conditions as StudyConditionType[],
+                      title: hasPart1Data
+                        ? 'Part 2 / Unified Survey Means (Initial → Final)'
+                        : 'Unified Study Survey Means (Initial → Final)',
+                      conds: activeP2Conditions as StudyConditionType[],
                       data: p2SurveyAgg
                     }
                   ].map((block) => (
@@ -1396,6 +1656,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
                         mode === 'SIMULATION_FALLBACK' || fps >= STUDY_PARAMETERS.minRequiredWebcamFps;
                       const p1Blocks = (s.completed_blocks || []).filter((b) => b.startsWith('PART1#')).length;
                       const p2Blocks = (s.completed_blocks || []).filter((b) => b.startsWith('PART2#')).length;
+                      const isUnifiedV2 = s.study_version === 'v2_unified';
+                      const expectedP2 = Math.max(
+                        isUnifiedV2 ? 3 : 2,
+                        s.part2_condition_order?.length || (isUnifiedV2 ? 3 : 2)
+                      );
                       const surveysLen = s.surveys?.length || 0;
                       const isCloud = s.source === 'AWS_CLOUD';
 
@@ -1405,7 +1670,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
                           className="border-b border-border/60"
                         >
                           <td className="px-2.5 py-2.5 font-mono font-semibold text-foreground">
-                            {s.participant_id}
+                            <span>{s.participant_id}</span>
+                            {s.study_version && (
+                              <span className="ml-1.5 rounded border border-border px-1 py-0.5 text-[9px] font-normal text-muted-foreground">
+                                {isUnifiedV2 ? 'v2' : s.study_version}
+                              </span>
+                            )}
                           </td>
                           <td className="px-2.5 py-2.5">
                             <Badge
@@ -1426,7 +1696,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
                             </Badge>
                           </td>
                           <td className="px-2.5 py-2.5 font-mono text-[11px]">
-                            {s.part1_completed ? (
+                            {isUnifiedV2 ? (
+                              <span className="text-tertiary">— (Unified)</span>
+                            ) : s.part1_completed ? (
                               <span className="inline-flex items-center gap-1 text-success">
                                 <CheckCircle2 size={13} /> Done ({p1Blocks}/3)
                               </span>
@@ -1437,10 +1709,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
                           <td className="px-2.5 py-2.5 font-mono text-[11px]">
                             {s.part2_completed ? (
                               <span className="inline-flex items-center gap-1 text-success">
-                                <CheckCircle2 size={13} /> Done ({p2Blocks}/2)
+                                <CheckCircle2 size={13} /> Done ({p2Blocks}/{expectedP2})
                               </span>
                             ) : (
-                              <span className="text-muted-foreground">{p2Blocks}/2</span>
+                              <span className="text-muted-foreground">
+                                {p2Blocks}/{expectedP2}
+                              </span>
                             )}
                           </td>
                           <td className="px-2.5 py-2.5 font-mono tabular-nums">{s.trials?.length || 0}</td>

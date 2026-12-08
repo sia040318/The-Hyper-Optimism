@@ -45,6 +45,10 @@ export interface GameWindowProps extends GameEngineOptions {
   isSilenced?: boolean;
   isFullscreenMode?: boolean;
   hideStudySpoilers?: boolean;
+  hideGazeHighlights?: boolean;
+  gazeCandidateZone?: GazeZone;
+  gazeDwellProgress?: number;
+  disableMirrorClicks?: boolean;
   onToggleFullscreen?: () => void;
   onSelectGaze?: (zone: GazeZone) => void;
 }
@@ -62,6 +66,10 @@ export const GameWindow = forwardRef<GameWindowHandle, GameWindowProps>(
       isSilenced = false,
       isFullscreenMode = false,
       hideStudySpoilers = false,
+      hideGazeHighlights = false,
+      gazeCandidateZone,
+      gazeDwellProgress = 0,
+      disableMirrorClicks = false,
       onToggleFullscreen,
       onSelectGaze
     },
@@ -228,6 +236,7 @@ export const GameWindow = forwardRef<GameWindowHandle, GameWindowProps>(
     };
 
     const handleMirrorClick = (side: MirrorSide, zone: GazeZone) => {
+      if (disableMirrorClicks) return;
       engineRef.current?.notifyMirrorCheck(side);
       onSelectGaze?.(zone);
     };
@@ -241,20 +250,31 @@ export const GameWindow = forwardRef<GameWindowHandle, GameWindowProps>(
       isRear = false
     ) => {
       const isAlert = !hideStudySpoilers && hud.activeAlert === side;
-      const isFocused = driverGaze === zone;
+      const isFocused = !hideGazeHighlights && driverGaze === zone;
+      const isCandidateFilling =
+        !hideGazeHighlights && gazeCandidateZone === zone && gazeDwellProgress > 0.05;
+      const dwellPct = Math.min(100, Math.round(gazeDwellProgress * 100));
 
       const borderColor = isFocused
         ? '#34d399'
-        : isAlert
-          ? '#f87171'
-          : 'rgba(255, 255, 255, 0.16)';
+        : isCandidateFilling
+          ? '#38bdf8'
+          : isAlert
+            ? '#f87171'
+            : 'rgba(255, 255, 255, 0.16)';
 
       return (
         <div
           key={side}
           onClick={() => handleMirrorClick(side, zone)}
-          title={`Look at ${shortTag} mirror (Key ${keyHint})`}
-          className="absolute z-[6] flex cursor-pointer flex-col justify-between px-2 py-1.5 transition-colors"
+          title={
+            disableMirrorClicks
+              ? `${shortTag} mirror (webcam gaze active)`
+              : `Look at ${shortTag} mirror (Key ${keyHint})`
+          }
+          className={`absolute z-[6] flex flex-col justify-between overflow-hidden px-2 py-1.5 transition-colors ${
+            disableMirrorClicks ? 'cursor-default' : 'cursor-pointer'
+          }`}
           style={{
             left: `${rect.x * 100}%`,
             top: `${rect.y * 100}%`,
@@ -274,21 +294,29 @@ export const GameWindow = forwardRef<GameWindowHandle, GameWindowProps>(
           <div className="flex items-center justify-between">
             <span
               className={`rounded bg-background/80 px-1.5 py-0.5 font-mono text-[9px] font-medium tracking-[0.05em] ${
-                isFocused ? 'text-success' : isAlert ? 'text-danger' : 'text-muted-foreground'
+                isFocused
+                  ? 'text-success'
+                  : isCandidateFilling
+                    ? 'text-brand'
+                    : isAlert
+                      ? 'text-danger'
+                      : 'text-muted-foreground'
               }`}
             >
               {shortTag} · {keyHint}
             </span>
           </div>
 
-          {/* Bottom Status Tag ONLY when focused or active alert */}
-          {(isFocused || isAlert) && (
+          {/* Bottom Status Tag ONLY when focused, locking, or active alert */}
+          {(isFocused || isAlert || isCandidateFilling) && (
             <div className="flex items-center justify-between">
               <span
                 className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[9px] font-semibold ${
                   isAlert
                     ? 'bg-danger/90 text-primary-foreground'
-                    : 'bg-background/85 text-success'
+                    : isFocused
+                      ? 'bg-background/85 text-success'
+                      : 'bg-background/85 text-brand'
                 }`}
               >
                 {isFocused && (isAlert || isSilenced) ? (
@@ -299,9 +327,13 @@ export const GameWindow = forwardRef<GameWindowHandle, GameWindowProps>(
                   <>
                     <AlertTriangle size={10} /> HAZARD
                   </>
-                ) : (
+                ) : isFocused ? (
                   <>
                     <Eye size={10} /> GAZE
+                  </>
+                ) : (
+                  <>
+                    <Eye size={10} /> LOCK {dwellPct}%
                   </>
                 )}
               </span>
@@ -311,6 +343,18 @@ export const GameWindow = forwardRef<GameWindowHandle, GameWindowProps>(
                   {hud.threatDistanceM.toFixed(1)}m
                 </span>
               )}
+            </div>
+          )}
+
+          {/* Sleek 2px Hairline Dwell Progress Bar */}
+          {(isCandidateFilling || isFocused) && (
+            <div className="pointer-events-none absolute right-0 bottom-0 left-0 h-[2px] bg-border/60">
+              <div
+                className={`h-full transition-[width] duration-75 ${
+                  isFocused ? 'bg-success' : 'bg-brand'
+                }`}
+                style={{ width: `${isFocused ? 100 : dwellPct}%` }}
+              />
             </div>
           )}
         </div>

@@ -17,7 +17,7 @@ import { inBrowserVision } from './services/InBrowserVisionService';
 import { GameWindow, GameWindowHandle, TrafficEvent, HUDStats } from './game';
 
 import { ThreatObstacle, ScenarioType, ProxyTarget } from './types/threats';
-import { GazeZone, HeadPose, InputMode } from './types/gaze';
+import { GazeZone, HeadPose, InBrowserVisionDiagnostics, InputMode } from './types/gaze';
 import { PanningModel, SoundType } from './types/audio';
 import { getScenarioThreats, createThreat } from './utils/threatScenarios';
 import { Maximize2, RotateCcw, Volume2, VolumeX } from 'lucide-react';
@@ -78,6 +78,12 @@ export const App: React.FC = () => {
   const [isOrchestratorOpen, setIsOrchestratorOpen] = useState(initialQuery.openStudy);
   const [isAdminOpen, setIsAdminOpen] = useState(initialQuery.openAdmin);
   const [studyVisualMode, setStudyVisualMode] = useState<StudyVisualMode>('OFF');
+  const [gazeDiagnostics, setGazeDiagnostics] = useState<InBrowserVisionDiagnostics | null>(null);
+  const [studyMirrorClicksDisabled, setStudyMirrorClicksDisabled] = useState(false);
+  const studyVisualModeRef = useRef<StudyVisualMode>('OFF');
+  useEffect(() => {
+    studyVisualModeRef.current = studyVisualMode;
+  }, [studyVisualMode]);
   const [stageView, setStageView] = useState<'3D_GAME' | '2D_RADAR' | 'SPLIT'>('3D_GAME');
   const [isGameFullscreen, setIsGameFullscreen] = useState(false);
   const gameWindowRef = useRef<GameWindowHandle>(null);
@@ -95,11 +101,14 @@ export const App: React.FC = () => {
       setHeadPose(msg.head_pose);
       setInputMode('IN_BROWSER_WEBCAM');
       setIrisRatio(msg.iris_ratio ?? null);
+      setGazeDiagnostics(msg.diagnostics ?? null);
 
       audioEngine.updateHeadOrientation(msg.head_pose);
-      if (Date.now() >= manualGazeOverrideUntilRef.current) {
-        setCurrentGaze(msg.gaze_zone);
-        audioEngine.setGazeZone(msg.gaze_zone);
+      if (studyVisualModeRef.current !== 'PART1_BLIND_AUDIO') {
+        if (Date.now() >= manualGazeOverrideUntilRef.current) {
+          setCurrentGaze(msg.gaze_zone);
+          audioEngine.setGazeZone(msg.gaze_zone);
+        }
       }
     });
 
@@ -114,7 +123,9 @@ export const App: React.FC = () => {
       setIrisRatio(msg.iris_ratio ?? null);
 
       audioEngine.updateHeadOrientation(msg.head_pose);
-      audioEngine.setGazeZone(msg.gaze_zone);
+      if (studyVisualModeRef.current !== 'PART1_BLIND_AUDIO') {
+        audioEngine.setGazeZone(msg.gaze_zone);
+      }
     });
 
     const unsubscribeCarla = carlaBridge.subscribe((telemetry) => {
@@ -142,6 +153,7 @@ export const App: React.FC = () => {
     if (!active) {
       setInputMode(cvBridge.getMode());
       setIrisRatio(null);
+      setGazeDiagnostics(null);
     } else {
       setInputMode('IN_BROWSER_WEBCAM');
     }
@@ -364,11 +376,16 @@ export const App: React.FC = () => {
   };
 
   const handleSimulateGaze = useCallback(
-    (zone: GazeZone, force = false) => {
+    (zone: GazeZone, force = false, overrideMs = 350) => {
       if (!inBrowserVision.getIsRunning()) {
         cvBridge.simulateGaze(zone);
       } else if (force) {
-        manualGazeOverrideUntilRef.current = Date.now() + 1200;
+        if (overrideMs <= 0) {
+          inBrowserVision.resetStabilizer(zone);
+          manualGazeOverrideUntilRef.current = 0;
+        } else {
+          manualGazeOverrideUntilRef.current = Date.now() + overrideMs;
+        }
         setCurrentGaze(zone);
         audioEngine.setGazeZone(zone);
       }
@@ -599,8 +616,15 @@ export const App: React.FC = () => {
               isSilenced={isSilenced}
               isFullscreenMode={isGameFullscreen}
               hideStudySpoilers={isStudyHighwayActive}
+              hideGazeHighlights={
+                studyVisualMode === 'PART1_BLIND_AUDIO' ||
+                studyVisualMode === 'PART2_PERSISTENT_SILENT_GAZE'
+              }
+              gazeCandidateZone={gazeDiagnostics?.candidateZone}
+              gazeDwellProgress={gazeDiagnostics?.dwellProgress ?? 0}
+              disableMirrorClicks={studyMirrorClicksDisabled}
               onToggleFullscreen={() => setIsGameFullscreen((prev) => !prev)}
-              onSelectGaze={(z) => handleSimulateGaze(z, isStudyHighwayActive)}
+              onSelectGaze={(z) => handleSimulateGaze(z, isStudyHighwayActive, 350)}
             />
           </div>
 
@@ -623,6 +647,7 @@ export const App: React.FC = () => {
             headPose={headPose}
             activeThreatTarget={primaryThreat ? primaryThreat.proxyTarget : null}
             isSilenced={isSilenced}
+            isSuspended={isOrchestratorOpen}
             onCameraActiveChange={handleCameraActiveChange}
           />
 
@@ -646,6 +671,7 @@ export const App: React.FC = () => {
         onClose={() => {
           setIsOrchestratorOpen(false);
           setStudyVisualMode('OFF');
+          setStudyMirrorClicksDisabled(false);
         }}
         initialPasscode={initialQuery.passcode}
         initialParticipantId={initialQuery.pid}
@@ -657,6 +683,7 @@ export const App: React.FC = () => {
         onSimulateGaze={handleSimulateGaze}
         onAudioActiveChange={setIsAudioActive}
         onStudyVisualModeChange={setStudyVisualMode}
+        onDisableMirrorClicksChange={setStudyMirrorClicksDisabled}
       />
 
       {/* Researcher Analytics & Excel Export Portal */}

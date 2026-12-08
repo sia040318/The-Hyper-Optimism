@@ -13,7 +13,11 @@ export type StudyPartNumber = 1 | 2;
 
 export type Part1Condition = 'MONO_BASELINE' | 'STEREO_BASELINE' | 'SPATIAL_3D';
 
-export type Part2Condition = 'TRADITIONAL_PERSISTENT' | 'GAZE_CONTINGENT_3D';
+export type Part2Condition =
+  | 'TRADITIONAL_PERSISTENT'
+  | 'STEREO_PERSISTENT'
+  | 'SPATIAL_3D_PERSISTENT'
+  | 'GAZE_CONTINGENT_3D';
 
 export type StudyConditionType = Part1Condition | Part2Condition;
 
@@ -93,32 +97,41 @@ export const SURVEY_QUESTIONS: SurveyQuestionConfig[] = [
  * ----------------------------------------------------------------------------
  */
 export const STUDY_PARAMETERS = {
-  /** Number of trials per block in Part 1 (2 Left, 2 Right, 2 Rear, 2 Front) */
-  part1TrialsPerCondition: 8,
+  /** Legacy Part 1 trial count (retained for v1 pilot compatibility) */
+  part1TrialsPerCondition: 4,
 
-  /** Number of trials per block in Part 2 (2 Left, 2 Right, 2 Rear) */
+  /** Unified 3-block closed-loop trials per condition (2 Left, 2 Right, 2 Rear = 18 total) */
   part2TrialsPerCondition: 6,
 
   /** Locked highway autopilot cruise speed during study blocks (100 km/h = 27.78 m/s) */
   autopilotSpeedKmh: 100,
 
-  /** Maximum alarm duration (ms) in Traditional Persistent Alarm mode */
-  traditionalAlarmMaxDurationMs: 3500,
+  /** Persistent alarm duration floor (ms) in non-gaze-cancelled conditions */
+  traditionalAlarmMaxDurationMs: 3000,
+
+  /** Symmetric response timeout (ms) across all unified conditions */
+  part2ResponseTimeoutMs: 4200,
 
   /** Gaze dwell duration (ms) on matching mirror required to confirm gaze check */
-  gazeDwellConfirmationMs: 300,
+  gazeDwellConfirmationMs: 180,
 
-  /** Fallback timeout (ms) in Part 2 if webcam gaze cannot confirm before prompting fallback */
-  gazeFallbackTimeoutMs: 2200,
+  /** Fallback timeout (ms) if webcam gaze cannot confirm before prompting fallback */
+  gazeFallbackTimeoutMs: 2400,
+
+  /** Escape timeout (ms) if WAITING_FOR_CENTER stalls between trials */
+  waitingForCenterTimeoutMs: 2200,
 
   /** Minimum random/jittered inter-trial interval (ms) */
-  interTrialMinMs: 2200,
+  interTrialMinMs: 950,
 
   /** Maximum random/jittered inter-trial interval (ms) */
-  interTrialMaxMs: 3400,
+  interTrialMaxMs: 1450,
 
-  /** Maximum response window (ms) in Part 1 before auto-advancing */
-  part1ResponseTimeoutMs: 8000,
+  /** Maximum response window (ms) in legacy Part 1 before auto-advancing */
+  part1ResponseTimeoutMs: 7000,
+
+  /** Brief on-HUD countdown (ms) between blocks */
+  blockIntroCountdownMs: 2000,
 
   /** Step 0 interactive practice round duration (ms, unlogged) */
   practiceDurationMs: 10000,
@@ -187,18 +200,36 @@ export const CONDITION_META: Record<StudyConditionType, ConditionMeta> = {
   TRADITIONAL_PERSISTENT: {
     id: 'TRADITIONAL_PERSISTENT',
     part: 2,
-    label: 'Traditional Persistent Alarm',
-    shortLabel: 'Traditional',
-    description: 'Standard persistent alarm that keeps sounding for 3.5s even after mirror check.',
+    label: 'Mono Persistent Alarm',
+    shortLabel: 'Mono Persistent',
+    description: 'Non-spatial center dashboard buzzer that keeps sounding for 3.0s even after mirror check.',
     accentColor: '#f87171',
     badgeBg: 'rgba(248, 113, 113, 0.12)'
+  },
+  STEREO_PERSISTENT: {
+    id: 'STEREO_PERSISTENT',
+    part: 2,
+    label: 'Stereo Persistent Alarm',
+    shortLabel: 'Stereo Persistent',
+    description: 'Standard 2D Left/Right stereo panning (no 3D HRTF or head tracking) that persists for 3.0s after mirror check.',
+    accentColor: '#fbbf24',
+    badgeBg: 'rgba(251, 191, 36, 0.12)'
+  },
+  SPATIAL_3D_PERSISTENT: {
+    id: 'SPATIAL_3D_PERSISTENT',
+    part: 2,
+    label: '3D Head-Tracked Persistent',
+    shortLabel: '3D Persistent',
+    description: 'Head-tracked 3D HRTF + pinna directional warning that persists for 3.0s after mirror check.',
+    accentColor: '#38bdf8',
+    badgeBg: 'rgba(56, 189, 248, 0.12)'
   },
   GAZE_CONTINGENT_3D: {
     id: 'GAZE_CONTINGENT_3D',
     part: 2,
     label: 'Gaze-Contingent 3D ADAS',
     shortLabel: 'Gaze-Contingent 3D',
-    description: '3D spatial warning that mutes immediately upon 300 ms mirror gaze dwell (C6→G6 earcon).',
+    description: 'Head-tracked 3D spatial warning that mutes immediately upon 180 ms mirror gaze dwell (C6→G6 earcon).',
     accentColor: '#34d399',
     badgeBg: 'rgba(52, 211, 153, 0.12)'
   }
@@ -213,7 +244,7 @@ export function getBlindedConditionLabel(part: StudyPartNumber, blockOrderOneBas
     const labels = ['Audio Profile A', 'Audio Profile B', 'Audio Profile C'];
     return labels[(Math.max(1, blockOrderOneBased) - 1) % labels.length];
   }
-  const labels = ['Alert System 1', 'Alert System 2'];
+  const labels = ['Alert System A', 'Alert System B', 'Alert System C'];
   return labels[(Math.max(1, blockOrderOneBased) - 1) % labels.length];
 }
 

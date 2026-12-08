@@ -360,11 +360,22 @@ export const ProgressiveSurveyModal: React.FC<ProgressiveSurveyModalProps> = ({
                     }}
                     onPointerDown={(e) => {
                       if (!latestCond) return;
-                      startDrag(e, q.id, latestCond);
+                      const clickVal = clientXToValue(q.id, e.clientX);
+                      let targetCond: StudyConditionType = latestCond;
+                      let bestDist = Infinity;
+                      completedConditions.forEach((c) => {
+                        const dist = Math.abs((scores[c]?.[q.id] ?? 5.0) - clickVal);
+                        if (dist <= 0.65 && dist < bestDist) {
+                          bestDist = dist;
+                          targetCond = c;
+                        }
+                      });
+                      startDrag(e, q.id, targetCond);
                     }}
                     onPointerMove={(e) => {
-                      if (!latestCond) return;
-                      moveDrag(e, q.id, latestCond);
+                      const drag = activeDragRef.current;
+                      if (!drag || drag.questionId !== q.id) return;
+                      moveDrag(e, q.id, drag.cond);
                     }}
                     onPointerUp={endDrag}
                     onPointerCancel={endDrag}

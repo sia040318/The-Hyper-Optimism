@@ -26,7 +26,7 @@ import {
 
 interface StudyCompleteViewProps {
   sessionBundle: StudySessionBundle;
-  part1Order: Part1Condition[];
+  part1Order?: Part1Condition[];
   part2Order: Part2Condition[];
   isSyncing: boolean;
   syncError: string | null;
@@ -37,7 +37,7 @@ interface StudyCompleteViewProps {
 
 export const StudyCompleteView: React.FC<StudyCompleteViewProps> = ({
   sessionBundle,
-  part1Order,
+  part1Order = [],
   part2Order,
   isSyncing,
   syncError,
@@ -48,7 +48,12 @@ export const StudyCompleteView: React.FC<StudyCompleteViewProps> = ({
   const [isExportingXlsx, setIsExportingXlsx] = useState(false);
 
   const isSynced = sessionBundle.sync_status === 'SYNCED';
-  const totalBlocks = sessionBundle.completed_blocks?.length || 0;
+  const hasPart1Trials =
+    part1Order.length > 0 && sessionBundle.trials.some((t) => t.part === 1);
+  const expectedBlocks = hasPart1Trials
+    ? part1Order.length + part2Order.length
+    : Math.max(1, part2Order.length);
+  const totalBlocks = sessionBundle.completed_blocks?.length || expectedBlocks;
   const syncedBlocksCount = sessionBundle.synced_blocks?.length ?? (isSynced ? totalBlocks : 0);
 
   const handleDownloadXlsx = async () => {
@@ -99,10 +104,10 @@ export const StudyCompleteView: React.FC<StudyCompleteViewProps> = ({
           )}
           <span>
             {isSynced
-              ? `Synced (${syncedBlocksCount}/${totalBlocks || 5})`
+              ? `Synced (${syncedBlocksCount}/${totalBlocks})`
               : isSyncing
                 ? 'Syncing...'
-                : `Local Backup (${syncedBlocksCount}/${totalBlocks || 5} synced)`}
+                : `Local Backup (${syncedBlocksCount}/${totalBlocks} synced)`}
           </span>
         </span>
       </div>
@@ -137,47 +142,68 @@ export const StudyCompleteView: React.FC<StudyCompleteViewProps> = ({
           </div>
         )}
 
-        {/* Unified Architectural Grid — Part 1 */}
-        <div className="space-y-2">
-          <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-tertiary">
-            Part 1 Debrief · Directional Localization Accuracy
+        {/* Legacy Part 1 Debrief (only shown if session includes Part 1 trials) */}
+        {hasPart1Trials && (
+          <div className="space-y-2">
+            <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-tertiary">
+              Part 1 Debrief · Directional Localization Accuracy
+            </div>
+            <div className="grid grid-cols-1 divide-y divide-border overflow-hidden rounded-[10px] border border-border bg-background/50 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+              {part1Order.map((cond) => {
+                const trials = sessionBundle.trials.filter((t) => t.part === 1 && t.condition === cond);
+                const acc = trials.length
+                  ? Math.round((trials.filter((t) => t.is_correct).length / trials.length) * 100)
+                  : 0;
+                const fb = trials.filter((t) => t.is_front_back_reversal).length;
+                const meta = CONDITION_META[cond];
+                return (
+                  <div key={cond} className="p-4">
+                    <div className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-muted-foreground">
+                      {meta.shortLabel}
+                    </div>
+                    <div
+                      className="mt-1 font-mono text-2xl font-semibold tabular-nums"
+                      style={{ color: meta.accentColor }}
+                    >
+                      {acc}%
+                    </div>
+                    <div className="mt-1 font-mono text-[11px] text-tertiary">
+                      {fb} front–back reversal{fb === 1 ? '' : 's'}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
-          <div className="grid grid-cols-1 divide-y divide-border overflow-hidden rounded-[10px] border border-border bg-background/50 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-            {part1Order.map((cond) => {
-              const trials = sessionBundle.trials.filter((t) => t.part === 1 && t.condition === cond);
-              const acc = trials.length
-                ? Math.round((trials.filter((t) => t.is_correct).length / trials.length) * 100)
-                : 0;
-              const fb = trials.filter((t) => t.is_front_back_reversal).length;
-              const meta = CONDITION_META[cond];
-              return (
-                <div key={cond} className="p-4">
-                  <div className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-muted-foreground">
-                    {meta.shortLabel}
-                  </div>
-                  <div
-                    className="mt-1 font-mono text-2xl font-semibold tabular-nums"
-                    style={{ color: meta.accentColor }}
-                  >
-                    {acc}%
-                  </div>
-                  <div className="mt-1 font-mono text-[11px] text-tertiary">
-                    {fb} front–back reversal{fb === 1 ? '' : 's'}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        )}
 
-        {/* Unified Architectural Grid — Part 2 */}
+        {/* Unified Closed-Loop Systems Debrief */}
         <div className="space-y-2">
           <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-tertiary">
-            Part 2 Debrief · Alarm Duration &amp; Wasted Post-Glance Blare
+            {hasPart1Trials
+              ? 'Part 2 Debrief · Alarm Duration & Wasted Post-Glance Blare'
+              : 'Session Debrief · Spatial Accuracy, Reaction Time & Alarm Exposure'}
           </div>
-          <div className="grid grid-cols-1 divide-y divide-border overflow-hidden rounded-[10px] border border-border bg-background/50 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+          <div
+            className={`grid grid-cols-1 divide-y divide-border overflow-hidden rounded-[10px] border border-border bg-background/50 sm:divide-x sm:divide-y-0 ${
+              part2Order.length >= 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'
+            }`}
+          >
             {part2Order.map((cond) => {
               const trials = sessionBundle.trials.filter((t) => t.part === 2 && t.condition === cond);
+              const firstGlanceAcc = trials.length
+                ? Math.round(
+                    (trials.filter((t) => t.is_correct && t.wrong_attempts_count === 0).length /
+                      trials.length) *
+                      100
+                  )
+                : 0;
+              const rts = trials
+                .map((t) => t.confirmed_rt_ms)
+                .filter((v): v is number => typeof v === 'number');
+              const avgRt = rts.length
+                ? Math.round(rts.reduce((a, b) => a + b, 0) / rts.length)
+                : 0;
               const avgDur = trials.length
                 ? Math.round(trials.reduce((a, b) => a + b.alarm_duration_ms, 0) / trials.length)
                 : 0;
@@ -188,7 +214,7 @@ export const StudyCompleteView: React.FC<StudyCompleteViewProps> = ({
               return (
                 <div key={cond} className="p-4">
                   <div className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-muted-foreground">
-                    {meta.label}
+                    {meta.shortLabel}
                   </div>
                   <div
                     className="mt-1 font-mono text-2xl font-semibold tabular-nums"
@@ -196,8 +222,11 @@ export const StudyCompleteView: React.FC<StudyCompleteViewProps> = ({
                   >
                     {avgDur} ms
                   </div>
-                  <div className="mt-1 font-mono text-[11px] text-tertiary">
-                    Mean wasted alarm: {avgWasted} ms
+                  <div className="mt-1 font-mono text-[11px] tabular-nums text-tertiary">
+                    Wasted: {avgWasted} ms · RT: {avgRt > 0 ? `${avgRt} ms` : '—'}
+                  </div>
+                  <div className="mt-0.5 font-mono text-[11px] tabular-nums text-muted-foreground">
+                    1st-glance accuracy: {firstGlanceAcc}%
                   </div>
                 </div>
               );

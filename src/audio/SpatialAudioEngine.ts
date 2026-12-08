@@ -8,17 +8,29 @@ export type StudyAudioMode =
   | 'STEREO_BASELINE'
   | 'SPATIAL_3D'
   | 'TRADITIONAL_PERSISTENT'
+  | 'STEREO_PERSISTENT'
+  | 'SPATIAL_3D_PERSISTENT'
   | 'GAZE_CONTINGENT_3D'
   | null;
 
 export class SpatialAudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  private alertInput: GainNode | null = null;
+  private spatialBusGain: GainNode | null = null;
+  private stereoBusGain: GainNode | null = null;
+  private stereoPanner: StereoPannerNode | null = null;
   private panner: PannerNode | null = null;
-  private pinnaFilter: BiquadFilterNode | null = null;
-  private earlyDelay1: DelayNode | null = null;
-  private earlyDelay2: DelayNode | null = null;
+  private pinnaPresenceFilter: BiquadFilterNode | null = null;
+  private pinnaNotchFilter: BiquadFilterNode | null = null;
+  private pinnaRearShelf: BiquadFilterNode | null = null;
+  private earlyLowpass: BiquadFilterNode | null = null;
+  private earlySplitter: ChannelSplitterNode | null = null;
+  private earlyDelayLeft: DelayNode | null = null;
+  private earlyDelayRight: DelayNode | null = null;
+  private earlyMerger: ChannelMergerNode | null = null;
   private earlyReflectionGain: GainNode | null = null;
+  private transientNoiseBuffer: AudioBuffer | null = null;
 
   // Ambient nodes
   private engineOsc1: OscillatorNode | null = null;
@@ -36,6 +48,7 @@ export class SpatialAudioEngine {
     masterVolume: 0.8,
     isMuted: false
   };
+  private simulatorPanningModel: PanningModel = 'HRTF';
 
   // State
   private isAudioActive = false;
@@ -47,6 +60,8 @@ export class SpatialAudioEngine {
   private currentHeadPose: HeadPose = { pitch: 0, yaw: 0, roll: 0 };
   private lastSourceAzimuthDeg = 0;
   private testDirectionHoldUntil = 0;
+  private studyTrialToken = 0;
+  private lastAmbientSpeed = -1;
 
   // Empirical Study Mode State
   private studyAudioMode: StudyAudioMode = null;
@@ -77,19 +92,25 @@ export class SpatialAudioEngine {
     this.masterGain.gain.setValueAtTime(this.config.masterVolume, this.ctx.currentTime);
     this.masterGain.connect(this.ctx.destination);
 
+    // Pre-generate crisp broadband onset buffer for pinna/HRTF localization
+    const transientLen = Math.max(1, Math.floor(this.ctx.sampleRate * 0.08));
+    this.transientNoiseBuffer = this.ctx.createBuffer(1, transientLen, this.ctx.sampleRate);
+    const transientData = this.transientNoiseBuffer.getChannelData(0);
+    for (let i = 0; i < transientLen; i++) {
+      transientData[i] = Math.random() * 2 - 1;
+    }
+
     // Setup Listener at Driver's Head
     this.setupListener();
 
-    // Setup Early Reflections Bus (anchors sound outside the skull)
+    // Setup Damped Cabin Early Reflections Bus (anchors 3D sound outside the skull)
     this.setupEarlyReflections();
 
-    // Create main HRTF spatial panner
+    // Create dual-bus spatial graph (3D HRTF + Pinna vs. Mono/Stereo ILD)
     this.createPannerNode();
 
-    // Sync listener head pose, early reflections, and current threat immediately after init
-    if (this.earlyReflectionGain) {
-      this.earlyReflectionGain.gain.setValueAtTime(this.isSpatial3DActive() ? 0.14 : 0, this.ctx.currentTime);
-    }
+    // Sync listener head pose, routing gains, and current threat immediately after init
+    this.syncRoutingGains(true);
     this.updateHeadOrientation(this.currentHeadPose, true);
     if (this.currentThreat) {
       this.updateSpatialPosition(
@@ -147,7 +168,9 @@ export class SpatialAudioEngine {
     this.stopPulseScheduler();
     this.stopAmbient();
     if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setValueAtTime(0, this.ctx.currentTime);
+      const t = this.ctx.currentTime;
+      this.masterGain.gain.cancelScheduledValues(t);
+      this.masterGain.gain.setTargetAtTime(0, t, 0.015);
     }
   }
 
@@ -156,10 +179,13 @@ export class SpatialAudioEngine {
     this.stopAmbient();
 
     const t = this.ctx.currentTime;
+    const inStudy = this.studyAudioMode !== null;
+    const targetEngineGain = inStudy ? 0.014 : 0.024;
+    const targetNoiseGain = inStudy ? 0.010 : 0.018;
 
-    // Engine: two sawtooth oscillators (base 38 Hz and double that) through a lowpass filter at 220 Hz, with gain 0.05
+    // Engine: warm triangle fundamental (38 Hz) + subtle second harmonic (76 Hz) through 150 Hz lowpass
     this.engineOsc1 = this.ctx.createOscillator();
-    this.engineOsc1.type = 'sawtooth';
+    this.engineOsc1.type = 'triangle';
     this.engineOsc1.frequency.setValueAtTime(38, t);
 
     this.engineOsc2 = this.ctx.createOscillator();
@@ -168,10 +194,11 @@ export class SpatialAudioEngine {
 
     this.engineFilter = this.ctx.createBiquadFilter();
     this.engineFilter.type = 'lowpass';
-    this.engineFilter.frequency.setValueAtTime(220, t);
+    this.engineFilter.frequency.setValueAtTime(150, t);
 
     this.engineGain = this.ctx.createGain();
-    this.engineGain.gain.setValueAtTime(0.05, t);
+    this.engineGain.gain.setValueAtTime(0.0001, t);
+    this.engineGain.gain.exponentialRampToValueAtTime(targetEngineGain, t + 0.15);
 
     this.engineOsc1.connect(this.engineFilter);
     this.engineOsc2.connect(this.engineFilter);
@@ -181,7 +208,7 @@ export class SpatialAudioEngine {
     this.engineOsc1.start(t);
     this.engineOsc2.start(t);
 
-    // Road/wind noise: looping white noise from a 2-second buffer through a lowpass filter starting at 400 Hz, with gain 0.02
+    // Road/wind noise: gentle low-passed cabin bed that will not mask high-frequency spatial cues
     const bufferSize = this.ctx.sampleRate * 2;
     const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
     const data = noiseBuffer.getChannelData(0);
@@ -195,83 +222,107 @@ export class SpatialAudioEngine {
 
     this.noiseFilter = this.ctx.createBiquadFilter();
     this.noiseFilter.type = 'lowpass';
-    this.noiseFilter.frequency.setValueAtTime(400, t);
+    this.noiseFilter.frequency.setValueAtTime(320, t);
 
     this.noiseGain = this.ctx.createGain();
-    this.noiseGain.gain.setValueAtTime(0.02, t);
+    this.noiseGain.gain.setValueAtTime(0.0001, t);
+    this.noiseGain.gain.exponentialRampToValueAtTime(targetNoiseGain, t + 0.15);
 
     this.noiseSource.connect(this.noiseFilter);
     this.noiseFilter.connect(this.noiseGain);
     this.noiseGain.connect(this.masterGain);
 
     this.noiseSource.start(t);
+    this.lastAmbientSpeed = -1;
   }
 
   public setAmbientSpeed(kmh: number) {
-    if (!this.ctx) return;
+    if (!this.ctx || !this.engineOsc1) return;
     const speed = Math.max(0, Math.min(180, kmh));
-    const t = this.ctx.currentTime;
-    const enginePitch = 38 + speed * 0.45;
-
-    if (this.engineOsc1) {
-      this.engineOsc1.frequency.setTargetAtTime(enginePitch, t, 0.05);
+    if (this.lastAmbientSpeed >= 0 && Math.abs(speed - this.lastAmbientSpeed) < 0.5) {
+      return;
     }
+    this.lastAmbientSpeed = speed;
+
+    const t = this.ctx.currentTime;
+    const inStudy = this.studyAudioMode !== null;
+    const enginePitch = 38 + speed * 0.42;
+
+    this.engineOsc1.frequency.setTargetAtTime(enginePitch, t, 0.05);
     if (this.engineOsc2) {
       this.engineOsc2.frequency.setTargetAtTime(enginePitch * 2, t, 0.05);
     }
     if (this.noiseFilter) {
-      this.noiseFilter.frequency.setTargetAtTime(400 + speed * 8, t, 0.05);
+      this.noiseFilter.frequency.setTargetAtTime(320 + speed * 3.5, t, 0.05);
     }
     if (this.noiseGain) {
-      this.noiseGain.gain.setTargetAtTime(0.02 + speed * 0.0005, t, 0.05);
+      const targetNoise = inStudy ? 0.008 + speed * 0.0001 : 0.016 + speed * 0.00022;
+      this.noiseGain.gain.setTargetAtTime(targetNoise, t, 0.05);
     }
   }
 
   public stopAmbient() {
-    if (this.engineOsc1) {
+    const osc1 = this.engineOsc1;
+    const osc2 = this.engineOsc2;
+    const engFilter = this.engineFilter;
+    const engGain = this.engineGain;
+    const nSrc = this.noiseSource;
+    const nFilter = this.noiseFilter;
+    const nGain = this.noiseGain;
+
+    this.engineOsc1 = null;
+    this.engineOsc2 = null;
+    this.engineFilter = null;
+    this.engineGain = null;
+    this.noiseSource = null;
+    this.noiseFilter = null;
+    this.noiseGain = null;
+    this.lastAmbientSpeed = -1;
+
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+
+    if (engGain) {
       try {
-        this.engineOsc1.stop();
-        this.engineOsc1.disconnect();
+        const cur = Math.max(0.0001, engGain.gain.value);
+        engGain.gain.cancelScheduledValues(t);
+        engGain.gain.setValueAtTime(cur, t);
+        engGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.1);
       } catch { }
-      this.engineOsc1 = null;
     }
-    if (this.engineOsc2) {
+    if (nGain) {
       try {
-        this.engineOsc2.stop();
-        this.engineOsc2.disconnect();
+        const cur = Math.max(0.0001, nGain.gain.value);
+        nGain.gain.cancelScheduledValues(t);
+        nGain.gain.setValueAtTime(cur, t);
+        nGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.1);
       } catch { }
-      this.engineOsc2 = null;
     }
-    if (this.engineFilter) {
-      try {
-        this.engineFilter.disconnect();
-      } catch { }
-      this.engineFilter = null;
-    }
-    if (this.engineGain) {
-      try {
-        this.engineGain.disconnect();
-      } catch { }
-      this.engineGain = null;
-    }
-    if (this.noiseSource) {
-      try {
-        this.noiseSource.stop();
-        this.noiseSource.disconnect();
-      } catch { }
-      this.noiseSource = null;
-    }
-    if (this.noiseFilter) {
-      try {
-        this.noiseFilter.disconnect();
-      } catch { }
-      this.noiseFilter = null;
-    }
-    if (this.noiseGain) {
-      try {
-        this.noiseGain.disconnect();
-      } catch { }
-      this.noiseGain = null;
+
+    if (osc1 || osc2 || engFilter || engGain || nSrc || nFilter || nGain) {
+      window.setTimeout(() => {
+        if (osc1) {
+          try { osc1.stop(); osc1.disconnect(); } catch { }
+        }
+        if (osc2) {
+          try { osc2.stop(); osc2.disconnect(); } catch { }
+        }
+        if (engFilter) {
+          try { engFilter.disconnect(); } catch { }
+        }
+        if (engGain) {
+          try { engGain.disconnect(); } catch { }
+        }
+        if (nSrc) {
+          try { nSrc.stop(); nSrc.disconnect(); } catch { }
+        }
+        if (nFilter) {
+          try { nFilter.disconnect(); } catch { }
+        }
+        if (nGain) {
+          try { nGain.disconnect(); } catch { }
+        }
+      }, 130);
     }
   }
 
@@ -326,14 +377,26 @@ export class SpatialAudioEngine {
     if (
       this.studyAudioMode === 'MONO_BASELINE' ||
       this.studyAudioMode === 'STEREO_BASELINE' ||
-      this.studyAudioMode === 'TRADITIONAL_PERSISTENT'
+      this.studyAudioMode === 'TRADITIONAL_PERSISTENT' ||
+      this.studyAudioMode === 'STEREO_PERSISTENT'
     ) {
       return false;
     }
-    if (this.studyAudioMode === 'SPATIAL_3D' || this.studyAudioMode === 'GAZE_CONTINGENT_3D') {
+    if (
+      this.studyAudioMode === 'SPATIAL_3D' ||
+      this.studyAudioMode === 'SPATIAL_3D_PERSISTENT' ||
+      this.studyAudioMode === 'GAZE_CONTINGENT_3D'
+    ) {
       return true;
     }
     return this.config.panningModel === 'HRTF';
+  }
+
+  private getEffectiveHeadYawDeg(): number {
+    const raw = this.currentHeadPose.yaw;
+    if (Math.abs(raw) <= 2.5) return 0;
+    const adjusted = (raw - Math.sign(raw) * 2.5) * 1.25;
+    return Math.max(-75, Math.min(75, adjusted));
   }
 
   /**
@@ -377,11 +440,9 @@ export class SpatialAudioEngine {
       return;
     }
 
-    // Scale webcam head yaw (1.8x, clamped to ±85°) so natural 20°-30° head turns facing a screen
-    // clearly rotate the 3D HRTF cockpit soundstage around the listener's head.
-    const effectiveYawDeg = Math.max(-85, Math.min(85, headPose.yaw * 1.8));
+    const effectiveYawDeg = this.getEffectiveHeadYawDeg();
     const yawRad = (effectiveYawDeg * Math.PI) / 180.0;
-    const pitchRad = (headPose.pitch * Math.PI) / 180.0;
+    const pitchRad = (Math.max(-35, Math.min(35, headPose.pitch)) * Math.PI) / 180.0;
 
     // Compute rotated forward vector and orthogonal up vector in Web Audio (Facing -Z initially)
     const fx = Math.sin(yawRad) * Math.cos(pitchRad);
@@ -425,162 +486,266 @@ export class SpatialAudioEngine {
   }
 
   private updatePinnaFilter(sourceAzimuthDeg: number, immediate = false) {
-    if (!this.pinnaFilter || !this.ctx) return;
+    if (!this.ctx || !this.pinnaPresenceFilter || !this.pinnaNotchFilter || !this.pinnaRearShelf) return;
     const t = this.ctx.currentTime;
 
+    const setFilterGain = (node: BiquadFilterNode, targetGain: number) => {
+      if (immediate) {
+        node.gain.cancelScheduledValues(t);
+        node.gain.setValueAtTime(targetGain, t);
+      } else {
+        node.gain.setTargetAtTime(targetGain, t, 0.04);
+      }
+    };
+
     if (!this.isSpatial3DActive()) {
-      this.pinnaFilter.gain.cancelScheduledValues(t);
-      this.pinnaFilter.gain.setValueAtTime(0, t);
+      setFilterGain(this.pinnaPresenceFilter, 0);
+      setFilterGain(this.pinnaNotchFilter, 0);
+      setFilterGain(this.pinnaRearShelf, 0);
       return;
     }
 
-    // Head-relative azimuth in [-180°, +180°]:
-    // Attenuate highs (>4.2 kHz) by -5.0dB when sound is behind the rotated head (|relAz| > 105°),
-    // and brighten when the driver turns their head toward the sound source.
-    const effectiveYawDeg = Math.max(-85, Math.min(85, this.currentHeadPose.yaw * 1.8));
+    // Continuous cosine-weighted Blauert/Pinna front-back spectral shaping (no hard step at 105 deg):
+    // Front (0 deg): +4 dB @ 3.8 kHz, +2 dB @ 6.8 kHz, +1.5 dB shelf
+    // Side (+/-90 deg): +0.5 dB @ 3.8 kHz, 0 dB @ 6.8 kHz, 0 dB shelf
+    // Rear (180 deg): -4.5 dB @ 3.8 kHz, -12 dB pinna notch @ 6.8 kHz, -7.5 dB shelf >= 2.8 kHz
+    const effectiveYawDeg = this.getEffectiveHeadYawDeg();
     const relAz = ((sourceAzimuthDeg - effectiveYawDeg + 540) % 360) - 180;
-    const isRear = Math.abs(relAz) > 105;
-    const targetGain = isRear ? -5.0 : 1.0 + Math.cos((relAz * Math.PI) / 180.0) * 1.5;
+    const relRad = (relAz * Math.PI) / 180.0;
+    const frontness = Math.cos(relRad);
+    const frontWeight = Math.max(0, frontness);
+    const rearWeight = Math.pow(Math.max(0, -frontness), 1.3);
 
-    if (immediate) {
-      this.pinnaFilter.gain.cancelScheduledValues(t);
-      this.pinnaFilter.gain.setValueAtTime(targetGain, t);
-    } else {
-      this.pinnaFilter.gain.setTargetAtTime(targetGain, t, 0.04);
-    }
+    const presenceGain = 0.5 + frontWeight * 3.5 - rearWeight * 5.0;
+    const notchGain = frontWeight * 2.0 - rearWeight * 12.0;
+    const shelfGain = frontWeight * 1.5 - rearWeight * 7.5;
+
+    setFilterGain(this.pinnaPresenceFilter, presenceGain);
+    setFilterGain(this.pinnaNotchFilter, notchGain);
+    setFilterGain(this.pinnaRearShelf, shelfGain);
   }
 
   private setupEarlyReflections() {
     if (!this.ctx || !this.masterGain) return;
     this.earlyReflectionGain = this.ctx.createGain();
-    this.earlyReflectionGain.gain.setValueAtTime(0.14, this.ctx.currentTime);
+    this.earlyReflectionGain.gain.setValueAtTime(this.isSpatial3DActive() ? 0.09 : 0, this.ctx.currentTime);
 
-    this.earlyDelay1 = this.ctx.createDelay(0.1);
-    this.earlyDelay1.delayTime.setValueAtTime(0.013, this.ctx.currentTime); // 13ms cabin reflection
-    this.earlyDelay2 = this.ctx.createDelay(0.1);
-    this.earlyDelay2.delayTime.setValueAtTime(0.019, this.ctx.currentTime); // 19ms cabin reflection
+    this.earlyLowpass = this.ctx.createBiquadFilter();
+    this.earlyLowpass.type = 'lowpass';
+    this.earlyLowpass.frequency.setValueAtTime(1800, this.ctx.currentTime);
 
-    this.earlyDelay1.connect(this.earlyReflectionGain);
-    this.earlyDelay2.connect(this.earlyReflectionGain);
+    this.earlySplitter = this.ctx.createChannelSplitter(2);
+    this.earlyDelayLeft = this.ctx.createDelay(0.1);
+    this.earlyDelayLeft.delayTime.setValueAtTime(0.011, this.ctx.currentTime);
+    this.earlyDelayRight = this.ctx.createDelay(0.1);
+    this.earlyDelayRight.delayTime.setValueAtTime(0.016, this.ctx.currentTime);
+    this.earlyMerger = this.ctx.createChannelMerger(2);
+
+    this.earlyLowpass.connect(this.earlySplitter);
+    this.earlySplitter.connect(this.earlyDelayLeft, 0);
+    this.earlySplitter.connect(this.earlyDelayRight, 1);
+    this.earlyDelayLeft.connect(this.earlyMerger, 0, 1);
+    this.earlyDelayRight.connect(this.earlyMerger, 0, 0);
+    this.earlyMerger.connect(this.earlyReflectionGain);
     this.earlyReflectionGain.connect(this.masterGain);
   }
 
   public createPannerNode() {
     if (!this.ctx || !this.masterGain) return;
 
-    if (this.panner) {
-      try {
-        this.panner.disconnect();
-      } catch { }
-    }
-    if (this.pinnaFilter) {
-      try {
-        this.pinnaFilter.disconnect();
-      } catch { }
-    }
+    const nodesToDisconnect: Array<AudioNode | null> = [
+      this.alertInput,
+      this.spatialBusGain,
+      this.stereoBusGain,
+      this.stereoPanner,
+      this.pinnaPresenceFilter,
+      this.pinnaNotchFilter,
+      this.pinnaRearShelf,
+      this.panner
+    ];
+    nodesToDisconnect.forEach((n) => {
+      if (n) {
+        try { n.disconnect(); } catch { }
+      }
+    });
+
+    const t = this.ctx.currentTime;
+
+    this.alertInput = this.ctx.createGain();
+    this.alertInput.gain.setValueAtTime(1.0, t);
+
+    // 3D Spatial HRTF Bus
+    this.spatialBusGain = this.ctx.createGain();
+    this.spatialBusGain.gain.setValueAtTime(this.isSpatial3DActive() ? 1.0 : 0.0, t);
+
+    this.pinnaPresenceFilter = this.ctx.createBiquadFilter();
+    this.pinnaPresenceFilter.type = 'peaking';
+    this.pinnaPresenceFilter.frequency.setValueAtTime(3800, t);
+    this.pinnaPresenceFilter.Q.setValueAtTime(1.2, t);
+    this.pinnaPresenceFilter.gain.setValueAtTime(0, t);
+
+    this.pinnaNotchFilter = this.ctx.createBiquadFilter();
+    this.pinnaNotchFilter.type = 'peaking';
+    this.pinnaNotchFilter.frequency.setValueAtTime(6800, t);
+    this.pinnaNotchFilter.Q.setValueAtTime(2.2, t);
+    this.pinnaNotchFilter.gain.setValueAtTime(0, t);
+
+    this.pinnaRearShelf = this.ctx.createBiquadFilter();
+    this.pinnaRearShelf.type = 'highshelf';
+    this.pinnaRearShelf.frequency.setValueAtTime(2800, t);
+    this.pinnaRearShelf.gain.setValueAtTime(0, t);
 
     this.panner = this.ctx.createPanner();
-    this.panner.panningModel = this.config.panningModel;
+    this.panner.panningModel = 'HRTF';
     this.panner.distanceModel = 'inverse';
     this.panner.refDistance = 2.5;
     this.panner.maxDistance = 60.0;
     this.panner.rolloffFactor = 0.75;
     this.panner.coneInnerAngle = 360;
 
-    // Pinna spectral filter (shapes rear frequencies to eliminate front-back confusion)
-    this.pinnaFilter = this.ctx.createBiquadFilter();
-    this.pinnaFilter.type = 'highshelf';
-    this.pinnaFilter.frequency.setValueAtTime(4200, this.ctx.currentTime);
-    this.pinnaFilter.gain.setValueAtTime(0, this.ctx.currentTime);
-
-    // Connect: Pinna -> Panner -> Master + Early Reflections
-    this.pinnaFilter.connect(this.panner);
+    this.alertInput.connect(this.spatialBusGain);
+    this.spatialBusGain.connect(this.pinnaPresenceFilter);
+    this.pinnaPresenceFilter.connect(this.pinnaNotchFilter);
+    this.pinnaNotchFilter.connect(this.pinnaRearShelf);
+    this.pinnaRearShelf.connect(this.panner);
     this.panner.connect(this.masterGain);
 
-    if (this.earlyDelay1 && this.earlyDelay2) {
-      this.panner.connect(this.earlyDelay1);
-      this.panner.connect(this.earlyDelay2);
+    if (this.earlyLowpass) {
+      this.panner.connect(this.earlyLowpass);
+    }
+
+    // 2D Mono / Stereo ILD Bus (pure StereoPannerNode, zero HRTF / pinna / reflections)
+    this.stereoBusGain = this.ctx.createGain();
+    this.stereoBusGain.gain.setValueAtTime(this.isSpatial3DActive() ? 0.0 : 0.83, t);
+
+    this.stereoPanner = this.ctx.createStereoPanner();
+    this.stereoPanner.pan.setValueAtTime(0, t);
+
+    this.alertInput.connect(this.stereoBusGain);
+    this.stereoBusGain.connect(this.stereoPanner);
+    this.stereoPanner.connect(this.masterGain);
+  }
+
+  private syncRoutingGains(immediate = false, distanceMeters = 3.2) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const is3D = this.isSpatial3DActive();
+
+    const spatialTarget = is3D ? 1.0 : 0.0;
+    let stereoTarget = 0.0;
+    if (!is3D) {
+      if (this.studyAudioMode !== null) {
+        // Exact loudness match to r=3.2m on the HRTF inverse-distance curve (2.5 / (2.5 + 0.75 * 0.7) = 0.826)
+        stereoTarget = 0.83;
+      } else {
+        const clampedDist = Math.max(2.5, distanceMeters);
+        const atten = 2.5 / (2.5 + 0.75 * (clampedDist - 2.5));
+        stereoTarget = Math.max(0.22, Math.min(1.0, atten));
+      }
+    }
+    const reflTarget = is3D ? 0.09 : 0.0;
+
+    const applyGain = (node: GainNode | null, val: number) => {
+      if (!node) return;
+      if (immediate) {
+        node.gain.cancelScheduledValues(t);
+        node.gain.setValueAtTime(val, t);
+      } else {
+        node.gain.setTargetAtTime(val, t, 0.015);
+      }
+    };
+
+    applyGain(this.spatialBusGain, spatialTarget);
+    applyGain(this.stereoBusGain, stereoTarget);
+    applyGain(this.earlyReflectionGain, reflTarget);
+  }
+
+  private getProxyStudyCoords(target: ProxyTarget): { x: number; y: number; elevationY: number; az: number } {
+    switch (target) {
+      case 'LEFT_MIRROR':
+        return { x: -3.18, y: -0.35, elevationY: 1.15, az: -96.3 };
+      case 'RIGHT_MIRROR':
+        return { x: 3.18, y: -0.35, elevationY: 1.15, az: 96.3 };
+      case 'REAR_MIRROR':
+        return { x: 0.0, y: -3.2, elevationY: 1.65, az: 180 };
+      case 'FRONT_WINDSHIELD':
+      default:
+        return { x: 0.0, y: 3.2, elevationY: 1.25, az: 0 };
     }
   }
 
-  public updateSpatialPosition(xVeh: number, yVeh: number, azimuthDeg: number, immediate = false) {
-    if (!this.panner || !this.ctx) return;
+  public updateSpatialPosition(
+    xVeh: number,
+    yVeh: number,
+    azimuthDeg: number,
+    immediate = false,
+    elevationY?: number
+  ) {
+    if (!this.ctx) return;
     const t = this.ctx.currentTime;
-
-    // Mode 1: MONO_BASELINE -> Fixed center equalpower panner, pinna notch bypassed
-    if (this.studyAudioMode === 'MONO_BASELINE') {
-      if (this.panner.positionX) {
-        this.panner.positionX.cancelScheduledValues(t);
-        this.panner.positionY.cancelScheduledValues(t);
-        this.panner.positionZ.cancelScheduledValues(t);
-        this.panner.positionX.setValueAtTime(0, t);
-        this.panner.positionY.setValueAtTime(1.2, t);
-        this.panner.positionZ.setValueAtTime(-1.0, t);
-      } else {
-        this.panner.setPosition(0, 1.2, -1.0);
-      }
-      if (this.pinnaFilter) {
-        this.pinnaFilter.gain.cancelScheduledValues(t);
-        this.pinnaFilter.gain.setValueAtTime(0, t);
-      }
-      if (this.earlyReflectionGain) {
-        this.earlyReflectionGain.gain.cancelScheduledValues(t);
-        this.earlyReflectionGain.gain.setValueAtTime(0, t);
-      }
-      return;
-    }
-
-    // Transform Vehicle Coordinates to Web Audio Listener Coordinates:
-    // Vehicle: X=Lateral (Right+), Y=Longitudinal (Forward+)
-    // Audio:   X=Right(+), Y=Up(+), Z=Behind(+) / Forward(-)
-    const audioX = xVeh;
-    const audioY = 1.1;
-    const audioZ = -yVeh;
-
-    if (this.panner.positionX) {
-      if (immediate) {
-        this.panner.positionX.cancelScheduledValues(t);
-        this.panner.positionY.cancelScheduledValues(t);
-        this.panner.positionZ.cancelScheduledValues(t);
-        this.panner.positionX.setValueAtTime(audioX, t);
-        this.panner.positionY.setValueAtTime(audioY, t);
-        this.panner.positionZ.setValueAtTime(audioZ, t);
-      } else {
-        this.panner.positionX.setTargetAtTime(audioX, t, 0.035);
-        this.panner.positionY.setTargetAtTime(audioY, t, 0.035);
-        this.panner.positionZ.setTargetAtTime(audioZ, t, 0.035);
-      }
-    } else {
-      this.panner.setPosition(audioX, audioY, audioZ);
-    }
-
     this.lastSourceAzimuthDeg = azimuthDeg;
 
-    // Stereo ILD modes (STEREO_BASELINE, TRADITIONAL_PERSISTENT, or Simulator Stereo ILD):
-    // Pure left/right equalpower panning only — pinna spectral notch & cabin early reflections off.
+    const dist = Math.sqrt(xVeh * xVeh + yVeh * yVeh);
+    this.syncRoutingGains(immediate, dist);
+
+    // Non-3D Modes: route through pure StereoPannerNode (zero HRTF/pinna/reflections)
     if (!this.isSpatial3DActive()) {
-      if (this.pinnaFilter) {
-        this.pinnaFilter.gain.cancelScheduledValues(t);
-        this.pinnaFilter.gain.setValueAtTime(0, t);
+      if (this.stereoPanner) {
+        let targetPan = 0;
+        if (
+          this.studyAudioMode === 'MONO_BASELINE' ||
+          this.studyAudioMode === 'TRADITIONAL_PERSISTENT'
+        ) {
+          // Non-spatial center dashboard buzzer (industry baseline ADAS)
+          targetPan = 0;
+        } else {
+          const azRad = (azimuthDeg * Math.PI) / 180.0;
+          const maxPan =
+            this.studyAudioMode === 'STEREO_BASELINE' ||
+            this.studyAudioMode === 'STEREO_PERSISTENT'
+              ? 0.92
+              : 0.95;
+          targetPan = Math.max(-maxPan, Math.min(maxPan, Math.sin(azRad)));
+        }
+
+        if (immediate) {
+          this.stereoPanner.pan.cancelScheduledValues(t);
+          this.stereoPanner.pan.setValueAtTime(targetPan, t);
+        } else {
+          this.stereoPanner.pan.setTargetAtTime(targetPan, t, 0.025);
+        }
       }
-      if (this.earlyReflectionGain) {
-        this.earlyReflectionGain.gain.cancelScheduledValues(t);
-        this.earlyReflectionGain.gain.setValueAtTime(0, t);
-      }
+      this.updatePinnaFilter(azimuthDeg, true);
       return;
     }
 
     // Full 3D Spatial Mode (SPATIAL_3D, GAZE_CONTINGENT_3D, or Simulator HRTF 3D):
-    // Head-relative Rear Pinna Spectral Notch Filter + early cabin reflections
-    this.updatePinnaFilter(azimuthDeg, immediate);
-    if (this.earlyReflectionGain) {
-      if (immediate) {
-        this.earlyReflectionGain.gain.cancelScheduledValues(t);
-        this.earlyReflectionGain.gain.setValueAtTime(0.14, t);
+    // Vehicle: X=Lateral (Right+), Y=Longitudinal (Forward+)
+    // Audio:   X=Right(+), Y=Up(+), Z=Behind(+) / Forward(-)
+    if (this.panner) {
+      const audioX = xVeh;
+      const audioY = elevationY ?? (Math.abs(azimuthDeg) > 135 ? 1.65 : 1.18);
+      const audioZ = -yVeh;
+
+      if (this.panner.positionX) {
+        if (immediate) {
+          this.panner.positionX.cancelScheduledValues(t);
+          this.panner.positionY.cancelScheduledValues(t);
+          this.panner.positionZ.cancelScheduledValues(t);
+          this.panner.positionX.setValueAtTime(audioX, t);
+          this.panner.positionY.setValueAtTime(audioY, t);
+          this.panner.positionZ.setValueAtTime(audioZ, t);
+        } else {
+          this.panner.positionX.setTargetAtTime(audioX, t, 0.03);
+          this.panner.positionY.setTargetAtTime(audioY, t, 0.03);
+          this.panner.positionZ.setTargetAtTime(audioZ, t, 0.03);
+        }
       } else {
-        this.earlyReflectionGain.gain.setTargetAtTime(0.14, t, 0.04);
+        this.panner.setPosition(audioX, audioY, audioZ);
       }
     }
+
+    this.updatePinnaFilter(azimuthDeg, immediate);
   }
 
   public setThreat(threat: ThreatObstacle | null, immediate = false) {
@@ -607,12 +772,14 @@ export class SpatialAudioEngine {
       return;
     }
 
-    // In Part 1 localization blocks and Part 2 Traditional Persistent control, gaze never cancels the alert
+    // In non-gaze-cancelled conditions, gaze never silences the active alert
     if (
       this.studyAudioMode === 'MONO_BASELINE' ||
       this.studyAudioMode === 'STEREO_BASELINE' ||
       this.studyAudioMode === 'SPATIAL_3D' ||
-      this.studyAudioMode === 'TRADITIONAL_PERSISTENT'
+      this.studyAudioMode === 'TRADITIONAL_PERSISTENT' ||
+      this.studyAudioMode === 'STEREO_PERSISTENT' ||
+      this.studyAudioMode === 'SPATIAL_3D_PERSISTENT'
     ) {
       this.isGazeCancelled = false;
       return;
@@ -674,6 +841,12 @@ export class SpatialAudioEngine {
 
         osc.connect(gain);
         gain.connect(this.masterGain!);
+        osc.onended = () => {
+          try {
+            osc.disconnect();
+            gain.disconnect();
+          } catch { }
+        };
         osc.start(t + idx * 0.055);
         osc.stop(t + idx * 0.055 + 0.15);
       });
@@ -737,7 +910,7 @@ export class SpatialAudioEngine {
   }
 
   public playAlertPulse(distanceMeters = 10.0) {
-    if (!this.ctx || !this.pinnaFilter || this.config.isMuted) return;
+    if (!this.ctx || !this.alertInput || this.config.isMuted) return;
 
     this.beepPulseCount += 1;
     const t = this.ctx.currentTime;
@@ -761,7 +934,7 @@ export class SpatialAudioEngine {
   }
 
   private synthesizeTraditionalBeep(t: number) {
-    if (!this.ctx || !this.pinnaFilter) return;
+    if (!this.ctx || !this.alertInput) return;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'sawtooth';
@@ -772,41 +945,92 @@ export class SpatialAudioEngine {
     gain.gain.exponentialRampToValueAtTime(0.001, t + 0.19);
 
     osc.connect(gain);
-    gain.connect(this.pinnaFilter);
+    gain.connect(this.alertInput);
+    osc.onended = () => {
+      try {
+        osc.disconnect();
+        gain.disconnect();
+      } catch { }
+    };
 
     osc.start(t);
     osc.stop(t + 0.2);
   }
 
   private synthesizeChime(t: number, pitchMult = 1.0) {
-    if (!this.ctx || !this.pinnaFilter) return;
+    if (!this.ctx || !this.alertInput) return;
 
-    // Harmonic blend: 880Hz (A5) fundamental + 1320Hz + 2200Hz + 3520Hz (for pinna cues)
-    const freqs = [880 * pitchMult, 1320 * pitchMult, 2200 * pitchMult, 3520 * pitchMult];
-    const gains = [0.28, 0.16, 0.09, 0.05];
+    // Rich harmonic blend reaching 6.6+ kHz for KEMAR HRTF & Blauert pinna front/rear cue resolution
+    const freqs = [
+      880 * pitchMult,
+      1320 * pitchMult,
+      2640 * pitchMult,
+      3960 * pitchMult,
+      5280 * pitchMult,
+      6600 * pitchMult
+    ];
+    const gains = [0.21, 0.14, 0.10, 0.09, 0.075, 0.06];
+    const types: OscillatorType[] = ['triangle', 'triangle', 'triangle', 'sine', 'sine', 'sine'];
+    const decays = [0.135, 0.12, 0.105, 0.095, 0.085, 0.075];
 
     freqs.forEach((freq, idx) => {
       const osc = this.ctx!.createOscillator();
       const gain = this.ctx!.createGain();
 
-      osc.type = idx === 3 ? 'sawtooth' : 'triangle';
+      osc.type = types[idx];
       osc.frequency.setValueAtTime(freq, t);
 
-      // Fast transient attack (3ms), exponential decay (120ms)
+      // Fast transient attack (3ms), crisp exponential decay
       gain.gain.setValueAtTime(0.0001, t);
       gain.gain.exponentialRampToValueAtTime(gains[idx], t + 0.003);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.13);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + decays[idx]);
 
       osc.connect(gain);
-      gain.connect(this.pinnaFilter!);
+      gain.connect(this.alertInput!);
+      osc.onended = () => {
+        try {
+          osc.disconnect();
+          gain.disconnect();
+        } catch { }
+      };
 
       osc.start(t);
-      osc.stop(t + 0.14);
+      osc.stop(t + decays[idx] + 0.01);
     });
+
+    // Crisp 28ms broadband onset burst (3.5 - 8.5 kHz) so ITD & Blauert pinna notches resolve cleanly
+    if (this.transientNoiseBuffer) {
+      const noiseSrc = this.ctx.createBufferSource();
+      noiseSrc.buffer = this.transientNoiseBuffer;
+
+      const bandpass = this.ctx.createBiquadFilter();
+      bandpass.type = 'bandpass';
+      bandpass.frequency.setValueAtTime(5400, t);
+      bandpass.Q.setValueAtTime(0.75, t);
+
+      const noiseEnv = this.ctx.createGain();
+      noiseEnv.gain.setValueAtTime(0.0001, t);
+      noiseEnv.gain.exponentialRampToValueAtTime(0.17, t + 0.002);
+      noiseEnv.gain.exponentialRampToValueAtTime(0.0001, t + 0.028);
+
+      noiseSrc.connect(bandpass);
+      bandpass.connect(noiseEnv);
+      noiseEnv.connect(this.alertInput);
+      noiseSrc.onended = () => {
+        try {
+          noiseSrc.disconnect();
+          bandpass.disconnect();
+          noiseEnv.disconnect();
+        } catch { }
+      };
+
+      noiseSrc.start(t);
+      noiseSrc.stop(t + 0.032);
+    }
   }
 
   private synthesizeClickTrain(t: number, pitchMult = 1.0) {
-    if (!this.ctx || !this.pinnaFilter) return;
+    if (!this.ctx || !this.alertInput) return;
 
     // 3 rapid broadband clicks 22ms apart
     for (let i = 0; i < 3; i++) {
@@ -822,7 +1046,13 @@ export class SpatialAudioEngine {
       gain.gain.exponentialRampToValueAtTime(0.001, clickTime + 0.015);
 
       osc.connect(gain);
-      gain.connect(this.pinnaFilter);
+      gain.connect(this.alertInput);
+      osc.onended = () => {
+        try {
+          osc.disconnect();
+          gain.disconnect();
+        } catch { }
+      };
 
       osc.start(clickTime);
       osc.stop(clickTime + 0.018);
@@ -830,7 +1060,7 @@ export class SpatialAudioEngine {
   }
 
   private synthesizeSine(t: number, pitchMult = 1.0) {
-    if (!this.ctx || !this.pinnaFilter) return;
+    if (!this.ctx || !this.alertInput) return;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
 
@@ -842,7 +1072,13 @@ export class SpatialAudioEngine {
     gain.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
 
     osc.connect(gain);
-    gain.connect(this.pinnaFilter);
+    gain.connect(this.alertInput);
+    osc.onended = () => {
+      try {
+        osc.disconnect();
+        gain.disconnect();
+      } catch { }
+    };
 
     osc.start(t);
     osc.stop(t + 0.16);
@@ -857,48 +1093,24 @@ export class SpatialAudioEngine {
       this.ctx.resume();
     }
     if (this.masterGain) {
+      this.masterGain.gain.cancelScheduledValues(this.ctx.currentTime);
       this.masterGain.gain.setValueAtTime(this.config.masterVolume, this.ctx.currentTime);
     }
-    let x = 0,
-      y = 10,
-      az = 0;
-    switch (target) {
-      case 'LEFT_MIRROR':
-        x = -5.0;
-        y = -1.5;
-        az = -95;
-        break;
-      case 'RIGHT_MIRROR':
-        x = 5.0;
-        y = -1.5;
-        az = 95;
-        break;
-      case 'REAR_MIRROR':
-        x = 0.0;
-        y = -10.0;
-        az = 180;
-        break;
-      case 'FRONT_WINDSHIELD':
-        x = 0.0;
-        y = 12.0;
-        az = 0;
-        break;
-    }
+    const coords = this.getProxyStudyCoords(target);
 
     this.testDirectionHoldUntil = performance.now() + 350;
     this.updateHeadOrientation(this.currentHeadPose, true);
-    this.updateSpatialPosition(x, y, az, true);
+    this.updateSpatialPosition(coords.x, coords.y, coords.az, true, coords.elevationY);
     this.playAlertPulse(8.0);
   }
 
   public setPanningModel(model: PanningModel) {
     this.config.panningModel = model;
-    if (this.panner) {
-      this.panner.panningModel = model;
-    } else {
-      this.createPannerNode();
+    if (this.studyAudioMode === null) {
+      this.simulatorPanningModel = model;
     }
     if (this.ctx) {
+      this.syncRoutingGains(true);
       this.updateHeadOrientation(this.currentHeadPose, true);
       if (this.currentThreat) {
         this.updateSpatialPosition(
@@ -908,12 +1120,7 @@ export class SpatialAudioEngine {
           true
         );
       } else {
-        this.updatePinnaFilter(this.lastSourceAzimuthDeg, true);
-        if (this.earlyReflectionGain) {
-          const t = this.ctx.currentTime;
-          this.earlyReflectionGain.gain.cancelScheduledValues(t);
-          this.earlyReflectionGain.gain.setValueAtTime(this.isSpatial3DActive() ? 0.14 : 0, t);
-        }
+        this.updateSpatialPosition(0, 3.2, this.lastSourceAzimuthDeg, true);
       }
     }
   }
@@ -945,28 +1152,38 @@ export class SpatialAudioEngine {
 
   public setStudyAudioMode(mode: StudyAudioMode) {
     this.studyAudioMode = mode;
-    if (mode === 'MONO_BASELINE' || mode === 'STEREO_BASELINE' || mode === 'TRADITIONAL_PERSISTENT') {
+    if (
+      mode === 'MONO_BASELINE' ||
+      mode === 'STEREO_BASELINE' ||
+      mode === 'TRADITIONAL_PERSISTENT' ||
+      mode === 'STEREO_PERSISTENT'
+    ) {
       this.config.panningModel = 'equalpower';
-    } else if (mode === 'SPATIAL_3D' || mode === 'GAZE_CONTINGENT_3D') {
+    } else if (
+      mode === 'SPATIAL_3D' ||
+      mode === 'SPATIAL_3D_PERSISTENT' ||
+      mode === 'GAZE_CONTINGENT_3D'
+    ) {
       this.config.panningModel = 'HRTF';
-    }
-
-    if (this.panner) {
-      this.panner.panningModel = this.config.panningModel;
+    } else if (mode === null) {
+      this.config.panningModel = this.simulatorPanningModel;
     }
 
     if (this.ctx) {
       const t = this.ctx.currentTime;
-      const is3D = this.isSpatial3DActive();
-      if (this.earlyReflectionGain) {
-        this.earlyReflectionGain.gain.cancelScheduledValues(t);
-        this.earlyReflectionGain.gain.setValueAtTime(is3D ? 0.14 : 0, t);
-      }
-      if (this.pinnaFilter && !is3D) {
-        this.pinnaFilter.gain.cancelScheduledValues(t);
-        this.pinnaFilter.gain.setValueAtTime(0, t);
-      }
+      this.syncRoutingGains(true);
       this.updateHeadOrientation(this.currentHeadPose, true);
+      this.updatePinnaFilter(
+        this.currentThreat ? this.currentThreat.azimuth : this.lastSourceAzimuthDeg,
+        true
+      );
+      const inStudy = mode !== null;
+      if (this.engineGain) {
+        this.engineGain.gain.setTargetAtTime(inStudy ? 0.014 : 0.024, t, 0.08);
+      }
+      if (this.noiseGain) {
+        this.noiseGain.gain.setTargetAtTime(inStudy ? 0.010 : 0.018, t, 0.08);
+      }
     }
 
     this.evaluateGazeCancellation();
@@ -1020,45 +1237,43 @@ export class SpatialAudioEngine {
     }, 600);
   }
 
-  public async triggerStudyTrialAlert(target: ProxyTarget, distanceMeters = 8.0) {
+  public async triggerStudyTrialAlert(target: ProxyTarget, distanceMeters = 8.0): Promise<number> {
+    const token = ++this.studyTrialToken;
     await this.ensureReadyWithoutAmbient();
+    if (token !== this.studyTrialToken) return 0;
+
     this.resetAcknowledgments();
     this.resetBeepPulseCount();
     this.isStudyTrialActive = true;
 
-    let x = 0;
-    let y = 12.0;
-    switch (target) {
-      case 'LEFT_MIRROR':
-        x = -4.2;
-        y = -2.5;
-        break;
-      case 'RIGHT_MIRROR':
-        x = 4.2;
-        y = -2.5;
-        break;
-      case 'REAR_MIRROR':
-        x = 0.0;
-        y = -11.5;
-        break;
-      case 'FRONT_WINDSHIELD':
-        x = 0.0;
-        y = 13.0;
-        break;
-    }
-
-    const threat = createThreat(`study_${target}_${Date.now()}`, `Study Hazard (${target})`, x, y, 0, 0, true);
+    const coords = this.getProxyStudyCoords(target);
+    const threat = createThreat(
+      `study_${target}_${Date.now()}`,
+      `Study Hazard (${target})`,
+      coords.x,
+      coords.y,
+      0,
+      0,
+      true
+    );
     threat.distance = distanceMeters;
+    threat.azimuth = coords.az;
     threat.proxyTarget = target;
-    this.updateHeadOrientation(this.currentHeadPose, true);
-    this.setThreat(threat, true);
 
-    // Fire t=0 onset pulse immediately and schedule follow-up pulses
+    this.updateHeadOrientation(this.currentHeadPose, true);
+    this.currentThreat = threat;
+    this.updateSpatialPosition(coords.x, coords.y, coords.az, true, coords.elevationY);
+    this.evaluateGazeCancellation();
+
+    // Fire t=0 onset pulse immediately and stamp exact audio onset time
+    const onsetPerf = performance.now();
     this.playAlertPulse(distanceMeters);
     this.startPulseScheduler(true);
+    return onsetPerf;
   }
 
   public stopStudyTrialAlert() {
+    this.studyTrialToken += 1;
     this.isStudyTrialActive = false;
     this.currentThreat = null;
     this.isGazeCancelled = false;

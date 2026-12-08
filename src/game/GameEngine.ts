@@ -248,18 +248,18 @@ export class GameEngine {
     this.hoodCamera = new THREE.PerspectiveCamera(65, 1, 0.1, 1000);
     this.hoodCamera.position.set(this.playerX, 1.08, -1.25);
 
-    // 6. Cabin Mirror Viewport Cameras (Pointing backward along +Z)
-    this.leftMirrorCamera = new THREE.PerspectiveCamera(38, 1.4, 0.2, 500);
-    this.leftMirrorCamera.position.set(this.playerX - 1.05, 1.08, -0.35);
-    this.leftMirrorCamera.lookAt(this.playerX - 3.6, 1.0, 90);
+    // 6. Cabin Mirror Viewport Cameras (Pointing backward along +Z, tuned FOV per mirror)
+    this.leftMirrorCamera = new THREE.PerspectiveCamera(22, 1.4, 0.2, 500);
+    this.leftMirrorCamera.position.set(this.playerX - 1.15, 1.08, -0.35);
+    this.leftMirrorCamera.lookAt(this.playerX - 5.0, 0.95, 8.5);
 
-    this.rightMirrorCamera = new THREE.PerspectiveCamera(38, 1.4, 0.2, 500);
-    this.rightMirrorCamera.position.set(this.playerX + 1.05, 1.08, -0.35);
-    this.rightMirrorCamera.lookAt(this.playerX + 3.6, 1.0, 90);
+    this.rightMirrorCamera = new THREE.PerspectiveCamera(22, 1.4, 0.2, 500);
+    this.rightMirrorCamera.position.set(this.playerX + 1.15, 1.08, -0.35);
+    this.rightMirrorCamera.lookAt(this.playerX + 5.0, 0.95, 8.5);
 
-    this.rearMirrorCamera = new THREE.PerspectiveCamera(34, 2.5, 0.5, 500);
+    this.rearMirrorCamera = new THREE.PerspectiveCamera(11, 2.5, 0.5, 500);
     this.rearMirrorCamera.position.set(this.playerX, 1.42, 0.35);
-    this.rearMirrorCamera.lookAt(this.playerX, 1.15, 95);
+    this.rearMirrorCamera.lookAt(this.playerX, 1.05, 14);
 
     // 7. Lighting: Cool Slate Twilight Hemisphere + Neutral Studio Key + Rim Fill
     const hemiLight = new THREE.HemisphereLight(0x94a3b8, 0x0f172a, 0.85);
@@ -1659,14 +1659,24 @@ export class GameEngine {
       this.playerX = LANE_CENTERS[1];
       this.playerTargetX = LANE_CENTERS[1];
       this.playerLateralVelocity = 0;
-      // Deterministic distant ambient traffic in Lane 3 (+6.0m) so visual density is constant across blocks
-      const ambAhead = this.createTrafficCar(3, -54, 'sedan', 'cruiser', this.playerSpeed);
-      ambAhead.name = 'Ambient Cruiser Ahead';
-      ambAhead.isAcknowledged = true;
-      const ambBehind = this.createTrafficCar(3, 52, 'suv', 'cruiser', this.playerSpeed);
-      ambBehind.name = 'Ambient Cruiser Behind';
-      ambBehind.isAcknowledged = true;
-      this.trafficCars.push(ambAhead, ambBehind);
+      // Deterministic distant ambient cruisers ahead in outer lanes so Left/Right/Rear mirror zones stay clear for study hazards
+      const ambAheadRight = this.createTrafficCar(3, -44, 'sedan', 'cruiser', this.playerSpeed + 2.2);
+      ambAheadRight.id = 'amb_study_1';
+      ambAheadRight.name = 'Ambient Cruiser Ahead (Lane 4)';
+      ambAheadRight.isAcknowledged = true;
+      this.trafficCars.push(ambAheadRight);
+
+      const ambAheadLeft = this.createTrafficCar(0, -82, 'suv', 'cruiser', this.playerSpeed - 1.4);
+      ambAheadLeft.id = 'amb_study_2';
+      ambAheadLeft.name = 'Ambient Cruiser Ahead (Lane 1)';
+      ambAheadLeft.isAcknowledged = true;
+      this.trafficCars.push(ambAheadLeft);
+
+      const ambAheadMid = this.createTrafficCar(2, -108, 'sport', 'cruiser', this.playerSpeed + 1.1);
+      ambAheadMid.id = 'amb_study_3';
+      ambAheadMid.name = 'Ambient Cruiser Ahead (Lane 3)';
+      ambAheadMid.isAcknowledged = true;
+      this.trafficCars.push(ambAheadMid);
     } else {
       this.autoPilot = false;
       this.spawnInitialTraffic();
@@ -1678,9 +1688,9 @@ export class GameEngine {
    * synchronized with a trial onset during Part 1 or Part 2.
    */
   public spawnStudyHazardCar(target: ProxyTarget, _seedIndex = 0) {
-    // Remove any previous study hazard cars while keeping ambient Lane-3 cruisers
+    // Remove only previous study hazard cars while preserving distant ambient cruisers
     for (let i = this.trafficCars.length - 1; i >= 0; i--) {
-      if (this.trafficCars[i].id.startsWith('study_') || this.trafficCars[i].laneIndex !== 3) {
+      if (this.trafficCars[i].id.startsWith('study_')) {
         this.scene.remove(this.trafficCars[i].mesh);
         this.trafficCars.splice(i, 1);
       }
@@ -1694,7 +1704,7 @@ export class GameEngine {
       car = this.createTrafficCar(2, 7.5, 'suv', 'blind_spot_linger', this.playerSpeed + 0.5);
       car.name = 'Study Right Blind-Spot Hazard';
     } else if (target === 'REAR_MIRROR') {
-      car = this.createTrafficCar(1, 18.0, 'sport', 'tailgater', this.playerSpeed + 2.8);
+      car = this.createTrafficCar(1, 14.5, 'sport', 'tailgater', this.playerSpeed + 2.2);
       car.name = 'Study Rear Tailgater Hazard';
     } else {
       car = this.createTrafficCar(1, -18.0, 'truck', 'cruiser', this.playerSpeed - 1.5);
@@ -1702,6 +1712,8 @@ export class GameEngine {
     }
 
     car.id = `study_${target}`;
+    car.mesh.position.x = this.getRoadCenterX(car.mesh.position.z) + car.currentX;
+    car.mesh.rotation.y = this.getRoadYaw(car.mesh.position.z);
     (car.hazardRing.material as THREE.MeshBasicMaterial).color.setHex(0xf87171);
     (car.hazardRing.material as THREE.MeshBasicMaterial).opacity = 0.72;
     this.trafficCars.push(car);
@@ -2037,10 +2049,10 @@ export class GameEngine {
     this.hoodCamera.position.set(this.playerX - 1.25 * sinEgo, 1.08, -1.25 * cosEgo);
     this.hoodCamera.rotation.set(0, egoRoadYaw, 0);
 
-    // Smoothly interpolate driver head pose for cockpit camera
-    this.smoothedCameraYaw += (this.driverYawRad * 0.48 - this.smoothedCameraYaw) * Math.min(1.0, 12.0 * delta);
+    // Smoothly interpolate driver head pose for cockpit camera (active across all study blocks for natural cabin parallax)
+    this.smoothedCameraYaw += (this.driverYawRad * 0.56 - this.smoothedCameraYaw) * Math.min(1.0, 12.0 * delta);
     this.smoothedCameraPitch +=
-      (this.driverPitchRad * 0.35 - this.smoothedCameraPitch) * Math.min(1.0, 12.0 * delta);
+      (this.driverPitchRad * 0.40 - this.smoothedCameraPitch) * Math.min(1.0, 12.0 * delta);
     this.mainCamera.rotation.y = egoRoadYaw + this.smoothedCameraYaw;
     this.mainCamera.rotation.x = this.smoothedCameraPitch;
     this.mainCamera.rotation.z = 0;
@@ -2052,23 +2064,23 @@ export class GameEngine {
     this.chaseCamera.position.z += (chaseTargetZ - this.chaseCamera.position.z) * Math.min(1.0, 8.5 * delta);
     this.chaseCamera.lookAt(this.getRoadCenterX(-18) + this.playerX * 0.85, 1.15, -18);
 
-    // Mirror Cameras follow vehicle heading & curve geometry behind the vehicle
+    // Mirror Cameras follow vehicle heading & curve geometry right into each mirror's blind-spot/rear zone
     this.leftMirrorCamera.position.set(
-      this.playerX - 1.05 * cosEgo - 0.35 * sinEgo,
+      this.playerX - 1.15 * cosEgo - 0.35 * sinEgo,
       1.08,
-      1.05 * sinEgo - 0.35 * cosEgo
+      1.15 * sinEgo - 0.35 * cosEgo
     );
-    this.leftMirrorCamera.lookAt(this.getRoadCenterX(65) + this.playerX - 4.0, 0.95, 65);
+    this.leftMirrorCamera.lookAt(this.getRoadCenterX(8.5) + this.playerX - 5.0, 0.95, 8.5);
 
     this.rightMirrorCamera.position.set(
-      this.playerX + 1.05 * cosEgo - 0.35 * sinEgo,
+      this.playerX + 1.15 * cosEgo - 0.35 * sinEgo,
       1.08,
-      -1.05 * sinEgo - 0.35 * cosEgo
+      -1.15 * sinEgo - 0.35 * cosEgo
     );
-    this.rightMirrorCamera.lookAt(this.getRoadCenterX(65) + this.playerX + 4.0, 0.95, 65);
+    this.rightMirrorCamera.lookAt(this.getRoadCenterX(8.5) + this.playerX + 5.0, 0.95, 8.5);
 
     this.rearMirrorCamera.position.set(this.playerX + 0.35 * sinEgo, 1.42, 0.35 * cosEgo);
-    this.rearMirrorCamera.lookAt(this.getRoadCenterX(75) + this.playerX, 1.05, 75);
+    this.rearMirrorCamera.lookAt(this.getRoadCenterX(14) + this.playerX, 1.05, 14);
 
     // 5. Traffic Spawning, Lane Changes, and ADAS Threat Detection
     if (!this.studyAutopilotMode) {
@@ -2088,15 +2100,27 @@ export class GameEngine {
     for (let i = this.trafficCars.length - 1; i >= 0; i--) {
       const car = this.trafficCars[i];
 
-      if (car.id.startsWith('study_')) {
-        // Keep active study hazard car smoothly paced in its target observation zone
-        if (car.id === 'study_REAR_MIRROR' && car.mesh.position.z <= 11.5) {
+      if (car.id.startsWith('amb_study_')) {
+        // Keep ambient study highway cruisers circulating smoothly well ahead of mirror blind-spot zones
+        if (car.mesh.position.z < -124) {
+          car.mesh.position.z = -34;
+        } else if (car.mesh.position.z > -26) {
+          car.mesh.position.z = -114;
+        }
+      } else if (car.id.startsWith('study_')) {
+        // Active study hazard car: urgent headlight flash while unacknowledged, smooth recede once verified
+        car.headlights.forEach((hl) => {
+          hl.scale.setScalar(!car.isAcknowledged && blinkOn ? 1.38 : 1.0);
+        });
+        if (car.isAcknowledged) {
+          car.zSpeed += (this.playerSpeed - 4.2 - car.zSpeed) * 4.5 * delta;
+        } else if (car.id === 'study_REAR_MIRROR' && car.mesh.position.z <= 11.5) {
           car.zSpeed += (this.playerSpeed - car.zSpeed) * 5.0 * delta;
         } else if (car.id === 'study_FRONT_WINDSHIELD' && car.mesh.position.z >= -14.0) {
           car.zSpeed += (this.playerSpeed - car.zSpeed) * 5.0 * delta;
         } else if (
           (car.id === 'study_LEFT_MIRROR' || car.id === 'study_RIGHT_MIRROR') &&
-          car.mesh.position.z <= 5.5
+          car.mesh.position.z <= 6.5
         ) {
           car.zSpeed += (this.playerSpeed - car.zSpeed) * 5.0 * delta;
         }

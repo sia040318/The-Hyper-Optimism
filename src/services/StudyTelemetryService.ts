@@ -57,6 +57,7 @@ export type SyncStatus = 'SYNCED' | 'PENDING' | 'LOCAL_FALLBACK';
 
 export interface StudySessionBundle {
   participant_id: string;
+  study_version?: string;
   session_id?: string;
   created_at: string;
   updated_at: string;
@@ -378,6 +379,7 @@ export function importSessionsFromJson(rawText: string): StudySessionBundle[] {
     const nowIso = new Date().toISOString();
     validSessions.push({
       participant_id: pid,
+      study_version: typeof obj.study_version === 'string' ? obj.study_version : undefined,
       session_id: obj.session_id || generateSessionId(),
       created_at: obj.created_at || nowIso,
       updated_at: obj.updated_at || nowIso,

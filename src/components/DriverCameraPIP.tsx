@@ -3,6 +3,7 @@ import { Camera, ChevronDown, ChevronUp, AlertCircle } from 'lucide-react';
 import { inBrowserVision } from '../services/InBrowserVisionService';
 import { GazeZone, HeadPose, InBrowserVisionDiagnostics } from '../types/gaze';
 import { ProxyTarget } from '../types/threats';
+import { STUDY_PARAMETERS } from '../config/studyConfig';
 import { Button } from '@/components/ui/button';
 
 interface DriverCameraPIPProps {
@@ -10,6 +11,7 @@ interface DriverCameraPIPProps {
   headPose: HeadPose;
   activeThreatTarget: ProxyTarget | null;
   isSilenced: boolean;
+  isSuspended?: boolean;
   onCameraActiveChange: (active: boolean) => void;
 }
 
@@ -18,6 +20,7 @@ export const DriverCameraPIP: React.FC<DriverCameraPIPProps> = ({
   headPose,
   activeThreatTarget,
   isSilenced,
+  isSuspended = false,
   onCameraActiveChange
 }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -31,10 +34,11 @@ export const DriverCameraPIP: React.FC<DriverCameraPIPProps> = ({
   useEffect(() => {
     const running = inBrowserVision.getIsRunning();
     setIsCameraActive(running);
-    if (running && isExpanded && videoRef.current) {
+    if (!isSuspended && running && isExpanded && videoRef.current) {
       inBrowserVision.attachVideoElement(videoRef.current);
     }
     const unsub = inBrowserVision.subscribe((msg) => {
+      if (isSuspended) return;
       if (!isCameraActive && inBrowserVision.getIsRunning()) {
         setIsCameraActive(true);
         if (videoRef.current) inBrowserVision.attachVideoElement(videoRef.current);
@@ -42,9 +46,10 @@ export const DriverCameraPIP: React.FC<DriverCameraPIPProps> = ({
       if (msg.diagnostics) setDiagnostics(msg.diagnostics);
     });
     return () => unsub();
-  }, [isExpanded, isCameraActive]);
+  }, [isExpanded, isCameraActive, isSuspended]);
 
   useEffect(() => {
+    if (isSuspended) return;
     let animId: number;
     const renderOverlay = () => {
       if (isCameraActive && canvasRef.current && videoRef.current) {
@@ -62,7 +67,7 @@ export const DriverCameraPIP: React.FC<DriverCameraPIPProps> = ({
     };
     animId = requestAnimationFrame(renderOverlay);
     return () => cancelAnimationFrame(animId);
-  }, [isCameraActive]);
+  }, [isCameraActive, isSuspended]);
 
   const handleToggleCamera = async () => {
     setErrorMessage(null);
@@ -130,28 +135,26 @@ export const DriverCameraPIP: React.FC<DriverCameraPIPProps> = ({
       {isExpanded && (
         <>
           <div
-            className={`relative aspect-[4/3] w-full overflow-hidden rounded-md border bg-background transition-colors ${
-              isTargetMatched ? 'border-success/60' : 'border-border'
-            }`}
+            className={`relative aspect-[4/3] w-full overflow-hidden rounded-md border bg-background transition-colors ${isTargetMatched ? 'border-success/60' : 'border-border'
+              }`}
           >
             <video
               ref={videoRef}
+              autoPlay
               playsInline
               muted
-              className={`h-full w-full -scale-x-100 object-cover ${
-                isCameraActive ? 'block' : 'hidden'
-              }`}
+              className={`absolute inset-0 h-full w-full -scale-x-100 object-cover ${isCameraActive ? 'opacity-100' : 'pointer-events-none opacity-0'
+                }`}
             />
 
             <canvas
               ref={canvasRef}
-              className={`pointer-events-none absolute inset-0 h-full w-full ${
-                isCameraActive ? 'block' : 'hidden'
-              }`}
+              className={`pointer-events-none absolute inset-0 h-full w-full ${isCameraActive ? 'opacity-100' : 'opacity-0'
+                }`}
             />
 
             {!isCameraActive && (
-              <div className="flex h-full flex-col items-center justify-center gap-2.5 p-4 text-center">
+              <div className="absolute inset-0 flex h-full flex-col items-center justify-center gap-2.5 p-4 text-center">
                 <Camera size={18} strokeWidth={1.5} className="text-tertiary" />
                 <p className="max-w-[190px] text-[11.5px] leading-relaxed text-muted-foreground">
                   Local MediaPipe head pose &amp; iris gaze tracking
@@ -194,7 +197,7 @@ export const DriverCameraPIP: React.FC<DriverCameraPIPProps> = ({
               {diagnostics && (
                 <div className="space-y-1">
                   <div className="flex justify-between font-mono text-[10px] text-muted-foreground">
-                    <span>Dwell (300 ms)</span>
+                    <span>Dwell ({STUDY_PARAMETERS.gazeDwellConfirmationMs} ms)</span>
                     <span className="tabular-nums">{Math.round(diagnostics.dwellProgress * 100)}%</span>
                   </div>
                   <div className="h-px overflow-hidden bg-border">
