@@ -79,10 +79,10 @@ export const StudyCompleteView: React.FC<StudyCompleteViewProps> = ({
       <div className="flex flex-col justify-between gap-4 border-b border-border px-6 py-5 sm:flex-row sm:items-end">
         <div>
           <div className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-success">
-            SESSION COMPLETE · {sessionBundle.participant_id}
+            SESSION COMPLETE · 실험 완료 · {sessionBundle.participant_id}
           </div>
           <h2 className="mt-1 font-heading text-xl font-semibold tracking-[-0.03em] text-foreground">
-            Thank You for Participating
+            Thank You for Participating <span className="font-normal text-muted-foreground">/ 참여해 주셔서 감사합니다</span>
           </h2>
         </div>
 
@@ -104,10 +104,10 @@ export const StudyCompleteView: React.FC<StudyCompleteViewProps> = ({
           )}
           <span>
             {isSynced
-              ? `Synced (${syncedBlocksCount}/${totalBlocks})`
+              ? `Synced (${syncedBlocksCount}/${totalBlocks}) · 동기화 완료`
               : isSyncing
-                ? 'Syncing...'
-                : `Local Backup (${syncedBlocksCount}/${totalBlocks} synced)`}
+                ? 'Syncing... · 동기화 중...'
+                : `Local Backup (${syncedBlocksCount}/${totalBlocks} synced) · 로컬 백업`}
           </span>
         </span>
       </div>
@@ -182,7 +182,7 @@ export const StudyCompleteView: React.FC<StudyCompleteViewProps> = ({
           <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-tertiary">
             {hasPart1Trials
               ? 'Part 2 Debrief · Alarm Duration & Wasted Post-Glance Blare'
-              : 'Session Debrief · Spatial Accuracy, Reaction Time & Alarm Exposure'}
+              : 'Session Debrief · 결과 요약 (공간 정확도 · 반응시간 · 경보 지속시간)'}
           </div>
           <div
             className={`grid grid-cols-1 divide-y divide-border overflow-hidden rounded-[10px] border border-border bg-background/50 sm:divide-x sm:divide-y-0 ${
@@ -214,7 +214,7 @@ export const StudyCompleteView: React.FC<StudyCompleteViewProps> = ({
               return (
                 <div key={cond} className="p-4">
                   <div className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-muted-foreground">
-                    {meta.shortLabel}
+                    {meta.shortLabel} · {meta.shortLabelKo}
                   </div>
                   <div
                     className="mt-1 font-mono text-2xl font-semibold tabular-nums"
@@ -223,10 +223,10 @@ export const StudyCompleteView: React.FC<StudyCompleteViewProps> = ({
                     {avgDur} ms
                   </div>
                   <div className="mt-1 font-mono text-[11px] tabular-nums text-tertiary">
-                    Wasted: {avgWasted} ms · RT: {avgRt > 0 ? `${avgRt} ms` : '—'}
+                    Wasted · 잔여: {avgWasted} ms · RT · 반응: {avgRt > 0 ? `${avgRt} ms` : '—'}
                   </div>
                   <div className="mt-0.5 font-mono text-[11px] tabular-nums text-muted-foreground">
-                    1st-glance accuracy: {firstGlanceAcc}%
+                    1st-glance accuracy · 첫 시선 정확도: {firstGlanceAcc}%
                   </div>
                 </div>
               );
@@ -302,7 +302,7 @@ export const StudyCompleteView: React.FC<StudyCompleteViewProps> = ({
           onClick={onReturnToCockpit}
           className="h-9 text-sm"
         >
-          Return to Simulator
+          Return to Simulator · 시뮬레이터로
         </Button>
 
         <Button
@@ -312,7 +312,7 @@ export const StudyCompleteView: React.FC<StudyCompleteViewProps> = ({
           className="h-9 px-5 text-sm font-medium"
         >
           <UserPlus size={15} strokeWidth={1.75} />
-          Start Next Participant
+          Start Next Participant · 다음 참가자
         </Button>
       </div>
     </motion.div>

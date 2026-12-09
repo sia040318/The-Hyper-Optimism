@@ -23,6 +23,8 @@ interface ProgressiveSurveyModalProps {
   currentScoresByCondition: Record<string, Record<string, number>>;
   /** Optional blinded participant-facing labels keyed by StudyConditionType */
   blindedLabels?: Record<string, string>;
+  /** Optional Korean blinded participant-facing labels keyed by StudyConditionType */
+  blindedLabelsKo?: Record<string, string>;
   stepContextLabel?: string;
   isSubmitting?: boolean;
   onSubmit: (
@@ -85,6 +87,7 @@ export const ProgressiveSurveyModal: React.FC<ProgressiveSurveyModalProps> = ({
   initialScoresByCondition,
   currentScoresByCondition,
   blindedLabels,
+  blindedLabelsKo,
   stepContextLabel,
   isSubmitting = false,
   onSubmit
@@ -135,6 +138,9 @@ export const ProgressiveSurveyModal: React.FC<ProgressiveSurveyModalProps> = ({
 
   const getDisplayLabel = (cond: StudyConditionType) =>
     blindedLabels?.[cond] || CONDITION_META[cond].shortLabel;
+
+  const getDisplayLabelKo = (cond: StudyConditionType) =>
+    blindedLabelsKo?.[cond] || CONDITION_META[cond].shortLabelKo;
 
   const updateScore = (questionId: string, cond: StudyConditionType, nextVal: number) => {
     const snapped = clampAndSnap(nextVal);
@@ -229,6 +235,7 @@ export const ProgressiveSurveyModal: React.FC<ProgressiveSurveyModalProps> = ({
   const allRated = ratedCount === applicableQuestions.length;
   const blockIndex = completedConditions.length;
   const latestDisplayLabel = latestCond ? getDisplayLabel(latestCond) : '';
+  const latestDisplayLabelKo = latestCond ? getDisplayLabelKo(latestCond) : '';
 
   const handleSubmitClick = () => {
     if (!allRated && !confirmDefaultsArmed) {
@@ -256,7 +263,7 @@ export const ProgressiveSurveyModal: React.FC<ProgressiveSurveyModalProps> = ({
         <div className="flex flex-col justify-between gap-4 border-b border-border px-6 py-5 sm:flex-row sm:items-end">
           <div>
             <div className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-tertiary">
-              POST-BLOCK REVIEW · {stepContextLabel || `PART ${part} · EVALUATION #${blockIndex}`}
+              POST-BLOCK REVIEW · 블록 평가 · {stepContextLabel || `PART ${part} · EVALUATION #${blockIndex}`}
             </div>
             <h2
               id="progressive-survey-title"
@@ -265,6 +272,9 @@ export const ProgressiveSurveyModal: React.FC<ProgressiveSurveyModalProps> = ({
               Rate {latestDisplayLabel}
               {blockIndex > 1 ? ' & Compare Prior Blocks' : ''}
             </h2>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              {latestDisplayLabelKo} 평가{blockIndex > 1 ? ' 및 이전 블록과 비교 조정' : ''}
+            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 sm:justify-end">
@@ -291,7 +301,9 @@ export const ProgressiveSurveyModal: React.FC<ProgressiveSurveyModalProps> = ({
                   >
                     #{idx + 1}
                   </span>
-                  <span>{getDisplayLabel(cond)}</span>
+                  <span>
+                    {getDisplayLabel(cond)} · {getDisplayLabelKo(cond)}
+                  </span>
                 </div>
               );
             })}
@@ -303,14 +315,24 @@ export const ProgressiveSurveyModal: React.FC<ProgressiveSurveyModalProps> = ({
           {blockIndex > 1 && (
             <div className="flex items-start gap-2.5 py-4 text-[13px] leading-relaxed text-muted-foreground">
               <Info size={15} strokeWidth={1.75} className="mt-0.5 shrink-0 text-brand" />
-              <span>
-                Your ratings from previous blocks (
-                {completedConditions
-                  .slice(0, -1)
-                  .map((_, i) => `#${i + 1}`)
-                  .join(', ')}
-                ) remain on each scale. Drag any marker or click the scale to adjust relative differences.
-              </span>
+              <div className="space-y-0.5">
+                <p>
+                  Your ratings from previous blocks (
+                  {completedConditions
+                    .slice(0, -1)
+                    .map((_, i) => `#${i + 1}`)
+                    .join(', ')}
+                  ) remain on each scale. Drag any marker or click the scale to adjust relative differences.
+                </p>
+                <p className="text-xs text-tertiary">
+                  이전 블록(
+                  {completedConditions
+                    .slice(0, -1)
+                    .map((_, i) => `#${i + 1}`)
+                    .join(', ')}
+                  )의 점수가 눈금에 유지되어 있습니다. 마커를 드래그하거나 눈금을 클릭해 상대적 차이를 자유롭게 조정해 주세요.
+                </p>
+              </div>
             </div>
           )}
 
@@ -325,29 +347,32 @@ export const ProgressiveSurveyModal: React.FC<ProgressiveSurveyModalProps> = ({
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <span className="block font-mono text-[10px] uppercase tracking-[0.08em] text-tertiary">
-                      {q.category}
+                      {q.category} · {q.categoryKo}
                     </span>
                     <div className="mt-1 text-sm font-medium leading-snug text-foreground">
                       {q.prompt}
+                    </div>
+                    <div className="mt-0.5 text-[13px] leading-snug text-muted-foreground">
+                      {q.promptKo}
                     </div>
                   </div>
                   {currentIsTouched ? (
                     <span className="inline-flex shrink-0 items-center gap-1.5 font-mono text-[10.5px] text-success">
                       <span className="size-1.5 rounded-full bg-success" />
-                      Rated
+                      Rated · 완료
                     </span>
                   ) : (
                     <button
                       type="button"
                       onClick={() => confirmCurrentAtDefault(q.id)}
-                      title="Click to confirm 5.0 as your rating"
+                      title="Click to confirm 5.0 as your rating / 5.0점으로 확정"
                       className={`shrink-0 cursor-pointer rounded-md border px-2 py-0.5 font-mono text-[10px] transition-colors ${
                         showUnratedWarning
                           ? 'border-warning/50 bg-warning/10 text-warning hover:bg-warning/20'
                           : 'border-border bg-popover text-muted-foreground hover:border-border-strong hover:text-foreground'
                       }`}
                     >
-                      Confirm 5.0
+                      Confirm 5.0 · 확정
                     </button>
                   )}
                 </div>
@@ -467,10 +492,16 @@ export const ProgressiveSurveyModal: React.FC<ProgressiveSurveyModalProps> = ({
                   </div>
                 </div>
 
-                {/* Endpoint Labels */}
-                <div className="flex justify-between text-xs text-muted-foreground">
-                  <span>{q.lowLabel}</span>
-                  <span>{q.highLabel}</span>
+                {/* Endpoint Labels (EN + KO stacked) */}
+                <div className="flex justify-between gap-4 text-xs text-muted-foreground">
+                  <div className="flex flex-col">
+                    <span>{q.lowLabel}</span>
+                    <span className="text-[11px] text-tertiary">{q.lowLabelKo}</span>
+                  </div>
+                  <div className="flex flex-col text-right">
+                    <span>{q.highLabel}</span>
+                    <span className="text-[11px] text-tertiary">{q.highLabelKo}</span>
+                  </div>
                 </div>
 
                 {/* Live Score & Stepper Row */}
@@ -541,7 +572,7 @@ export const ProgressiveSurveyModal: React.FC<ProgressiveSurveyModalProps> = ({
               htmlFor="survey-block-comment"
               className="block font-mono text-[10px] uppercase tracking-[0.08em] text-tertiary"
             >
-              Optional Note for {latestDisplayLabel}
+              Optional Note · 선택 의견 ({latestDisplayLabel} / {latestDisplayLabelKo})
             </label>
             <Input
               id="survey-block-comment"
@@ -549,7 +580,7 @@ export const ProgressiveSurveyModal: React.FC<ProgressiveSurveyModalProps> = ({
               value={comment}
               onChange={(e) => setComment(e.target.value)}
               maxLength={240}
-              placeholder="Optional observation about clarity, directionality, or fatigue..."
+              placeholder="Optional observation about clarity or fatigue... / 명확성이나 피로감에 대한 자유 의견 (선택)"
               className="h-9 text-xs"
             />
           </div>
@@ -562,12 +593,12 @@ export const ProgressiveSurveyModal: React.FC<ProgressiveSurveyModalProps> = ({
               <>
                 <AlertCircle size={14} className="shrink-0 text-warning" />
                 <span className="text-warning">
-                  {applicableQuestions.length - ratedCount} question(s) still at default 5.0 — drag sliders, tap Confirm 5.0, or click again to save.
+                  {applicableQuestions.length - ratedCount} question(s) still at 5.0 — drag sliders, tap Confirm 5.0, or click again to save. (미응답 {applicableQuestions.length - ratedCount}문항 — 슬라이더를 이동하거나 한 번 더 클릭해 저장)
                 </span>
               </>
             ) : (
               <span className="font-mono tabular-nums">
-                {ratedCount}/{applicableQuestions.length} rated · Click scale, drag marker, or use −/+
+                {ratedCount}/{applicableQuestions.length} rated · 평가 완료 · Click scale, drag, or −/+
               </span>
             )}
           </div>
@@ -581,10 +612,10 @@ export const ProgressiveSurveyModal: React.FC<ProgressiveSurveyModalProps> = ({
           >
             <CheckCircle2 size={15} strokeWidth={1.75} />
             {isSubmitting
-              ? 'Saving...'
+              ? 'Saving... · 저장 중...'
               : confirmDefaultsArmed && !allRated
-                ? 'Confirm Defaults & Continue'
-                : 'Save Ratings & Continue'}
+                ? 'Confirm Defaults & Continue · 기본값으로 계속'
+                : 'Save Ratings & Continue · 저장 후 계속'}
           </Button>
         </div>
       </motion.div>

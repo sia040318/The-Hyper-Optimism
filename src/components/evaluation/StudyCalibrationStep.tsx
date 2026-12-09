@@ -129,10 +129,12 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
         (existingSession?.part2_condition_order?.length || 2);
 
   const missingSteps: string[] = [];
-  if (!pidValid) missingSteps.push('valid Participant ID');
-  if (!stereoVerified) missingSteps.push('L/R stereo test');
+  if (!pidValid) missingSteps.push('Participant ID · 참가자 ID');
+  if (!stereoVerified) missingSteps.push('L/R stereo test · 좌우 오디오 확인');
   if (!webcamReady) {
-    missingSteps.push(!isWebcamRunning ? 'enable webcam' : 'center neutral gaze');
+    missingSteps.push(
+      !isWebcamRunning ? 'enable webcam · 웹캠 켜기' : 'center neutral gaze · 정면 시선 보정'
+    );
   }
 
   return (
@@ -146,15 +148,15 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
       <div className="flex items-start justify-between gap-4 border-b border-border px-6 py-5">
         <div>
           <div className="flex items-center gap-2.5 font-mono text-[10.5px] uppercase tracking-[0.08em] text-tertiary">
-            <span>STEP 00 / AUDIO &amp; GAZE CALIBRATION</span>
+            <span>STEP 00 / AUDIO &amp; GAZE CALIBRATION · 오디오 및 시선 설정</span>
             <span>·</span>
             <span className="inline-flex items-center gap-1.5 text-muted-foreground">
               <span className={`size-1.5 rounded-full ${cloudConfigured ? 'bg-success' : 'bg-warning'}`} />
-              {cloudConfigured ? 'AWS Sync Ready' : 'Local Only'}
+              {cloudConfigured ? 'AWS Sync Ready · 클라우드 준비됨' : 'Local Only · 로컬 저장'}
             </span>
           </div>
           <h1 className="mt-1 font-heading text-xl font-semibold tracking-[-0.03em] text-foreground">
-            Audio &amp; Gaze Setup
+            Audio &amp; Gaze Setup <span className="font-normal text-muted-foreground">/ 오디오 및 시선 보정</span>
           </h1>
         </div>
 
@@ -179,7 +181,7 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
                 htmlFor="study-participant-id"
                 className="block font-mono text-[10px] uppercase tracking-[0.08em] text-tertiary"
               >
-                Participant ID (e.g. P_11 or type 11)
+                Participant ID · 참가자 ID (e.g. P_11 or type 11)
               </label>
               <div className="flex flex-wrap items-center gap-2">
                 <Input
@@ -203,18 +205,18 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
                   onClick={onSuggestNextId}
                   className="h-9 text-xs text-muted-foreground"
                 >
-                  Next Free ID
+                  Next Free ID · 다음 ID
                 </Button>
               </div>
               {!pidValid && (
                 <p className="text-xs text-danger">
-                  Format must be P_00 through P_999 (or type a number such as 11).
+                  Format must be P_00 through P_999 (or type a number such as 11). / P_00~P_999 형식 또는 숫자를 입력하세요.
                 </p>
               )}
             </div>
 
             <div className="font-mono text-[11px] tabular-nums text-muted-foreground">
-              {conditionOrder.length} Systems × {STUDY_PARAMETERS.part2TrialsPerCondition} Trials · ~2.5 min
+              {conditionOrder.length} Systems × {STUDY_PARAMETERS.part2TrialsPerCondition} Trials · 3개 시스템 · ~2.5 min
             </div>
           </div>
 
@@ -222,7 +224,7 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
             <div className="mt-3 flex flex-col justify-between gap-2 rounded-md border border-warning/35 bg-warning/10 px-3 py-2 text-xs sm:flex-row sm:items-center">
               <span className="text-foreground">
                 Local session exists for <strong className="font-mono">{existingSession.participant_id}</strong>{' '}
-                ({existingSession.completed_blocks.length}/{existingTotalBlocks} blocks).
+                ({existingSession.completed_blocks.length}/{existingTotalBlocks} blocks) · 기존 기록이 있습니다.
               </span>
               <div className="flex items-center gap-2">
                 <Button
@@ -232,7 +234,7 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
                   onClick={onResumeExistingSession}
                   className="border-warning/40 bg-card text-foreground"
                 >
-                  Resume Progress
+                  Resume · 이어하기
                 </Button>
                 <Button
                   type="button"
@@ -241,7 +243,7 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
                   onClick={onSuggestNextId}
                   className="text-muted-foreground"
                 >
-                  Use Next ID
+                  New ID · 새 ID
                 </Button>
               </div>
             </div>
@@ -255,12 +257,12 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
             <div className="space-y-3.5">
               <div className="flex items-center justify-between">
                 <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-tertiary">
-                  01 · Audio Output
+                  01 · Audio Output · 오디오 출력
                 </span>
                 {stereoVerified && (
                   <span className="inline-flex items-center gap-1 font-mono text-[10.5px] text-success">
                     <span className="size-1.5 rounded-full bg-success" />
-                    Verified
+                    Verified · 확인됨
                   </span>
                 )}
               </div>
@@ -271,7 +273,7 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-muted-foreground">Comfort Level</span>
+                  <span className="text-muted-foreground">Comfort Level · 음량 조절</span>
                   <span className="font-mono text-[11px] tabular-nums text-foreground">
                     {Math.round(volume * 100)}%
                   </span>
@@ -298,7 +300,7 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
                   }`}
                 >
                   <Volume2 size={13} strokeWidth={1.75} className={leftEarTested ? 'text-success' : ''} />
-                  {leftEarTested ? 'Left OK' : 'Test Left'}
+                  {leftEarTested ? 'Left OK · 왼쪽 확인' : 'Test Left · 왼쪽'}
                 </button>
                 <button
                   type="button"
@@ -310,7 +312,7 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
                   }`}
                 >
                   <Volume2 size={13} strokeWidth={1.75} className={rightEarTested ? 'text-success' : ''} />
-                  {rightEarTested ? 'Right OK' : 'Test Right'}
+                  {rightEarTested ? 'Right OK · 오른쪽 확인' : 'Test Right · 오른쪽'}
                 </button>
               </div>
 
@@ -329,15 +331,15 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
                 >
                   <Check size={11} strokeWidth={2.2} />
                 </span>
-                <span>Stereo L/R channels verified clearly</span>
+                <span>Stereo L/R verified · 좌우 채널이 선명하게 들립니다</span>
               </button>
             </div>
 
             {/* Unified Task Overview */}
-            <div className="space-y-2.5 border-t border-border pt-4">
+            <div className="space-y-2 border-t border-border pt-4">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-tertiary">
-                  Unified Highway Task
+                  Unified Highway Task · 실험 과제 안내
                 </span>
                 <Button
                   type="button"
@@ -346,11 +348,14 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
                   onClick={onPlaySampleCue}
                   className="h-7 text-[11px]"
                 >
-                  <Volume2 size={12} /> Sample 3D Cue
+                  <Volume2 size={12} /> Sample · 3D 샘플
                 </Button>
               </div>
               <p className="text-xs leading-relaxed text-muted-foreground">
                 Cruise on highway autopilot at 100 km/h across <strong className="font-medium text-foreground">3 short alert systems</strong> ({STUDY_PARAMETERS.part2TrialsPerCondition} hazards each). When an alert sounds, glance at the <strong className="font-medium text-foreground">Left, Rear, or Right mirror</strong> to verify the hazard vehicle, then rate the system.
+              </p>
+              <p className="text-[11.5px] leading-relaxed text-tertiary">
+                시속 100 km/h 자율주행 상태에서 <strong className="font-medium text-muted-foreground">3가지 경보 시스템</strong>(각 {STUDY_PARAMETERS.part2TrialsPerCondition}회)을 순서대로 체험합니다. 경보음이 울리면 해당 방향의 <strong className="font-medium text-muted-foreground">좌측·후방·우측 미러</strong>를 바라보아 위험 차량을 확인한 뒤 설문을 평가해 주세요.
               </p>
             </div>
           </div>
@@ -360,7 +365,7 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-tertiary">
-                  02 · Gaze &amp; Head Tracking
+                  02 · Gaze Tracking · 시선 추적
                 </span>
 
                 <div className="inline-flex rounded-md border border-border bg-background/60 p-0.5">
@@ -373,7 +378,7 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
                         : 'text-muted-foreground hover:text-foreground'
                     }`}
                   >
-                    <Camera size={11} /> Webcam
+                    <Camera size={11} /> Webcam · 웹캠
                   </button>
                   <button
                     type="button"
@@ -414,6 +419,9 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
                         <p className="max-w-xs text-xs leading-relaxed text-muted-foreground">
                           Enables live 3D head-tracked spatial audio and hands-free mirror gaze right from Trial 1. Runs locally in browser.
                         </p>
+                        <p className="max-w-xs text-[11px] leading-relaxed text-tertiary">
+                          실시간 머리 추적 3D 오디오와 핸즈프리 미러 시선 인식을 활성화합니다. 영상은 브라우저 내에서만 처리됩니다.
+                        </p>
                       </div>
                     )}
 
@@ -433,7 +441,7 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
                               : 'bg-warning/15 text-warning'
                           }`}
                         >
-                          {faceDetectedNow ? 'FACE LOCKED' : 'ALIGN FACE'}
+                          {faceDetectedNow ? 'FACE LOCKED · 얼굴 인식' : 'ALIGN FACE · 얼굴 정렬'}
                         </div>
                       </>
                     )}
@@ -452,7 +460,7 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
                         className="h-8 flex-1 text-xs"
                       >
                         <Camera size={13} strokeWidth={1.75} />
-                        {webcamLoading ? 'Starting MediaPipe...' : 'Enable Webcam'}
+                        {webcamLoading ? 'Starting MediaPipe... · 시작 중...' : 'Enable Webcam · 웹캠 켜기'}
                       </Button>
                     ) : (
                       <Button
@@ -467,10 +475,10 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
                       >
                         <Crosshair size={13} strokeWidth={1.75} />
                         {isCalibratingCrosshair
-                          ? 'Calibrating Center...'
+                          ? 'Calibrating Center... · 보정 중...'
                           : isCalibrated
-                            ? 'Neutral Gaze Centered (Recenter)'
-                            : 'Center Neutral Gaze'}
+                            ? 'Centered (Recenter) · 보정 완료 (재보정)'
+                            : 'Center Neutral Gaze · 정면 시선 보정'}
                       </Button>
                     )}
                   </div>
@@ -478,9 +486,9 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
                   {isWebcamRunning && (
                     <div className="grid grid-cols-3 gap-2 font-mono text-[10.5px]">
                       {[
-                        { zone: 'LEFT_MIRROR' as const, label: 'Left', seen: testLeftSeen },
-                        { zone: 'REAR_MIRROR' as const, label: 'Rear (Up)', seen: testRearSeen },
-                        { zone: 'RIGHT_MIRROR' as const, label: 'Right', seen: testRightSeen }
+                        { zone: 'LEFT_MIRROR' as const, label: 'Left · 좌측', seen: testLeftSeen },
+                        { zone: 'REAR_MIRROR' as const, label: 'Rear · 후방', seen: testRearSeen },
+                        { zone: 'RIGHT_MIRROR' as const, label: 'Right · 우측', seen: testRightSeen }
                       ].map((item) => {
                         const active = currentGaze === item.zone;
                         return (
@@ -504,7 +512,9 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
                 </div>
               ) : (
                 <div className="flex flex-col justify-center gap-2 rounded-[10px] border border-border bg-background/40 p-4 text-xs leading-relaxed text-muted-foreground">
-                  <div className="font-medium text-foreground">Keyboard / Click Mode Active</div>
+                  <div className="font-medium text-foreground">
+                    Keyboard / Click Mode · 키보드 / 클릭 모드 활성
+                  </div>
                   <p>
                     Mirror verification uses{' '}
                     <kbd className="rounded border border-border bg-secondary px-1.5 py-0.5 font-mono text-[11px] text-foreground">1</kbd> /{' '}
@@ -513,6 +523,9 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
                     <kbd className="rounded border border-border bg-secondary px-1.5 py-0.5 font-mono text-[11px] text-foreground">S</kbd> Rear,{' '}
                     <kbd className="rounded border border-border bg-secondary px-1.5 py-0.5 font-mono text-[11px] text-foreground">3</kbd> /{' '}
                     <kbd className="rounded border border-border bg-secondary px-1.5 py-0.5 font-mono text-[11px] text-foreground">D</kbd> Right, or clicking mirrors directly.
+                  </p>
+                  <p className="text-[11px] text-tertiary">
+                    키보드 <span className="font-mono text-foreground">1/A</span>(좌측), <span className="font-mono text-foreground">4/S</span>(후방), <span className="font-mono text-foreground">3/D</span>(우측) 또는 화면의 미러를 직접 클릭하여 응답하세요.
                   </p>
                 </div>
               )}
@@ -587,8 +600,8 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
       <div className="flex flex-col justify-between gap-3 border-t border-border bg-popover/40 px-6 py-4 sm:flex-row sm:items-center">
         <span className="text-xs text-muted-foreground">
           {canBeginStudy
-            ? 'Auto-saved locally after every block with background AWS sync.'
-            : `Complete: ${missingSteps.join(', ')}`}
+            ? 'Auto-saved locally after every block with background AWS sync. · 블록마다 자동 저장됩니다.'
+            : `Complete · 완료 필요: ${missingSteps.join(', ')}`}
         </span>
 
         <Button
@@ -599,7 +612,7 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
           className="h-9 px-5 text-sm font-medium"
         >
           <Play size={15} strokeWidth={1.75} />
-          Begin Study
+          Begin Study · 실험 시작
         </Button>
       </div>
     </motion.div>

@@ -20,6 +20,15 @@ export interface CollisionEvent {
   timestamp: number;
 }
 
+export interface NearbyVehicleBlip {
+  id: string;
+  relX: number;
+  relZ: number;
+  isAlert: boolean;
+  isAcknowledged: boolean;
+  isBraking: boolean;
+}
+
 export interface HUDStats {
   speedKmh: number;
   rpm: number;
@@ -37,6 +46,14 @@ export interface HUDStats {
   currentLane: number;
   threatDistanceM: number | null;
   threatClosingKmh: number | null;
+  turnSignal: 'left' | 'right' | null;
+  isBraking: boolean;
+  isAccelerating: boolean;
+  laneOffsetNormalized: number;
+  lateralG: number;
+  nearbyBlips: NearbyVehicleBlip[];
+  reactionGrade: 'FAST' | 'GOOD' | 'LATE' | null;
+  nearMissCount: number;
 }
 
 export interface GameEngineOptions {
@@ -86,6 +103,11 @@ interface TrafficCarData {
   headlights: THREE.Mesh[];
   wheels: THREE.Mesh[];
   role: 'overtaker' | 'blind_spot_linger' | 'tailgater' | 'cruiser' | 'cut_in';
+  isBraking?: boolean;
+  brakeTimer?: number;
+  brakeCooldown?: number;
+  prevZ?: number;
+  cleanPassAwarded?: boolean;
 }
 
 // 4 Highway Lanes: Centers at -6.0m, -2.0m, +2.0m, +6.0m (each lane is 4m wide)
@@ -139,6 +161,12 @@ export class GameEngine {
   private sensorZoneRight: THREE.Mesh | null = null;
   private sensorZoneRear: THREE.Mesh | null = null;
   private dashAmbientStrip: THREE.Mesh | null = null;
+  private laneGuideLeft: THREE.Mesh | null = null;
+  private laneGuideRight: THREE.Mesh | null = null;
+  private smoothedLaneGuideCenterX: number = LANE_CENTERS[1];
+  private windStreaksMesh: THREE.LineSegments | null = null;
+  private windStreakPositions: Float32Array | null = null;
+  private windStreakSpeeds: Float32Array | null = null;
 
   private steeringWheel: THREE.Group | null = null;
   private clusterCanvas: HTMLCanvasElement | null = null;
@@ -177,8 +205,19 @@ export class GameEngine {
   private collisionCooldown: number = 0;
   private keysPressed: { [key: string]: boolean } = {};
 
-  // Camera Shake (Trauma model)
+  // Camera Shake (Trauma model) & Dynamic Driving Feel
   private cameraTrauma: number = 0;
+  private smoothedAccel: number = 0;
+  private smoothedCameraRoll: number = 0;
+  private smoothedSpeedFov: number = 60;
+  private turnSignal: 'left' | 'right' | null = null;
+  private turnSignalHoldUntil: number = 0;
+  private lastBlinkerSoundAt: number = 0;
+  private reactionGrade: 'FAST' | 'GOOD' | 'LATE' | null = null;
+  private nearMissCount: number = 0;
+  private isBrakingNow: boolean = false;
+  private isAcceleratingNow: boolean = false;
+  private latestNearbyBlips: NearbyVehicleBlip[] = [];
 
   // Driver head tracking orientation
   private driverYawRad: number = 0;
@@ -285,8 +324,9 @@ export class GameEngine {
     this.playerCarGroup.position.x = this.playerX;
     this.scene.add(this.playerCarGroup);
 
-    // 9. Create Spark Particle System
+    // 9. Create Spark Particle System & Peripheral Speed Streaks
     this.initSparkSystem();
+    this.initWindStreaks();
 
     // 10. Spawn initial traffic so the highway feels alive immediately
     this.spawnInitialTraffic();
@@ -564,6 +604,59 @@ export class GameEngine {
     const gantry2 = this.createOverheadGantry(-215, 'HIGHWAY MONITORING ZONE', 'LOOK AT ACTIVE MIRROR TO ACKNOWLEDGE ALERT');
     group.add(gantry2);
     this.registerScrolling(gantry2, minScrollZ, maxScrollZ);
+
+    // 7b. Roadside Curve Chevron Markers every 30m for stronger curve & speed cues
+    const chevronPostMat = new THREE.MeshStandardMaterial({ color: 0x27272a, roughness: 0.6 });
+    const chevronSignMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+    const chevronStripeMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+    for (let z = minScrollZ + 15; z < maxScrollZ; z += 30) {
+      [-9.65, 9.65].forEach((cx) => {
+        const chevGroup = new THREE.Group();
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.35, 0.1), chevronPostMat);
+        post.position.y = 0.68;
+        chevGroup.add(post);
+
+        const board = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.62, 0.08), chevronSignMat);
+        board.position.y = 1.48;
+        chevGroup.add(board);
+
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.14, 0.095), chevronStripeMat);
+        stripe.position.y = 1.48;
+        stripe.rotation.z = cx < 0 ? 0.32 : -0.32;
+        chevGroup.add(stripe);
+
+        chevGroup.position.set(cx, 0, z);
+        group.add(chevGroup);
+        this.registerScrolling(chevGroup, minScrollZ, maxScrollZ);
+      });
+    }
+
+    // 7c. Dynamic AR Lane-Keep Guide Rails (updated along ego lane & curve each frame)
+    const guideLen = 92;
+    const guideSegs = 46;
+    const guideMatL = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.18,
+      depthWrite: false
+    });
+    const guideMatR = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.18,
+      depthWrite: false
+    });
+    const leftGuideGeo = new THREE.PlaneGeometry(0.08, guideLen, 1, guideSegs);
+    leftGuideGeo.rotateX(-Math.PI / 2);
+    leftGuideGeo.translate(-1.82, 0.025, -40);
+    this.laneGuideLeft = new THREE.Mesh(leftGuideGeo, guideMatL);
+    group.add(this.laneGuideLeft);
+
+    const rightGuideGeo = new THREE.PlaneGeometry(0.08, guideLen, 1, guideSegs);
+    rightGuideGeo.rotateX(-Math.PI / 2);
+    rightGuideGeo.translate(1.82, 0.025, -40);
+    this.laneGuideRight = new THREE.Mesh(rightGuideGeo, guideMatR);
+    group.add(this.laneGuideRight);
 
     // 8. Surrounding Ground Terrain Plane
     const groundGeo = new THREE.PlaneGeometry(900, 900);
@@ -944,6 +1037,135 @@ export class GameEngine {
     } catch { }
   }
 
+  private playBlinkerTick() {
+    try {
+      if (!this.audioCtx || this.audioCtx.state !== 'running') return;
+      const now = this.audioCtx.currentTime;
+      const osc = this.audioCtx.createOscillator();
+      const gain = this.audioCtx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(760, now);
+      osc.frequency.exponentialRampToValueAtTime(420, now + 0.012);
+      gain.gain.setValueAtTime(0.035, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.014);
+      osc.connect(gain);
+      gain.connect(this.audioCtx.destination);
+      osc.onended = () => {
+        try {
+          osc.disconnect();
+          gain.disconnect();
+        } catch { }
+      };
+      osc.start(now);
+      osc.stop(now + 0.016);
+    } catch { }
+  }
+
+  // --- PERIPHERAL SPEED STREAKS ---
+  private initWindStreaks() {
+    const count = 24;
+    const positions = new Float32Array(count * 6);
+    const speeds = new Float32Array(count);
+
+    for (let i = 0; i < count; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const x = side * (2.6 + Math.random() * 5.2);
+      const y = 0.65 + Math.random() * 2.1;
+      const z = -34 + Math.random() * 38;
+      positions[i * 6] = x;
+      positions[i * 6 + 1] = y;
+      positions[i * 6 + 2] = z;
+      positions[i * 6 + 3] = x;
+      positions[i * 6 + 4] = y;
+      positions[i * 6 + 5] = z + 1.6;
+      speeds[i] = 0.85 + Math.random() * 0.45;
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const mat = new THREE.LineBasicMaterial({
+      color: 0xe2e8f0,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false
+    });
+    this.windStreakPositions = positions;
+    this.windStreakSpeeds = speeds;
+    this.windStreaksMesh = new THREE.LineSegments(geo, mat);
+    this.scene.add(this.windStreaksMesh);
+  }
+
+  private updateWindStreaks(delta: number, speedKmh: number) {
+    if (!this.windStreaksMesh || !this.windStreakPositions || !this.windStreakSpeeds) return;
+    const mat = this.windStreaksMesh.material as THREE.LineBasicMaterial;
+    if (this.studyAutopilotMode || speedKmh <= 108) {
+      mat.opacity = 0;
+      this.windStreaksMesh.visible = false;
+      return;
+    }
+
+    this.windStreaksMesh.visible = true;
+    const highSpeedFactor = Math.min(1.0, (speedKmh - 108) / 52);
+    mat.opacity = highSpeedFactor * 0.18;
+
+    const pos = this.windStreakPositions;
+    const speeds = this.windStreakSpeeds;
+    const count = speeds.length;
+    const streakLen = 1.2 + highSpeedFactor * 2.2;
+
+    for (let i = 0; i < count; i++) {
+      const idx = i * 6;
+      const dz = this.playerSpeed * speeds[i] * 1.35 * delta;
+      pos[idx + 2] += dz;
+      if (pos[idx + 2] > 6) {
+        const side = i % 2 === 0 ? -1 : 1;
+        const nx = this.playerX + side * (2.6 + Math.random() * 5.2);
+        const ny = 0.65 + Math.random() * 2.1;
+        const nz = -34 - Math.random() * 10;
+        pos[idx] = nx;
+        pos[idx + 1] = ny;
+        pos[idx + 2] = nz;
+        pos[idx + 3] = nx;
+        pos[idx + 4] = ny;
+      }
+      pos[idx + 5] = pos[idx + 2] + streakLen;
+    }
+    const attr = this.windStreaksMesh.geometry.getAttribute('position') as THREE.BufferAttribute;
+    attr.needsUpdate = true;
+  }
+
+  private updateLaneGuideRails(delta: number, laneOffsetAbs: number) {
+    if (!this.laneGuideLeft || !this.laneGuideRight) return;
+    const nearestLane = this.getClosestPlayerLaneIndex();
+    const targetLaneCenter = this.studyAutopilotMode ? LANE_CENTERS[1] : LANE_CENTERS[nearestLane];
+    this.smoothedLaneGuideCenterX +=
+      (targetLaneCenter - this.smoothedLaneGuideCenterX) * Math.min(1.0, 9.0 * delta);
+
+    const updateRail = (mesh: THREE.Mesh, sideOffset: number) => {
+      const pos = mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < pos.count; i++) {
+        const z = pos.getZ(i);
+        const halfRail = (i % 2 === 0 ? -0.04 : 0.04);
+        pos.setX(i, this.getRoadCenterX(z) + this.smoothedLaneGuideCenterX + sideOffset + halfRail);
+      }
+      pos.needsUpdate = true;
+    };
+
+    updateRail(this.laneGuideLeft, -1.82);
+    updateRail(this.laneGuideRight, 1.82);
+
+    const isWarningDrift = !this.autoPilot && !this.studyAutopilotMode && laneOffsetAbs > 0.65;
+    const colorHex = isWarningDrift ? 0xfbbf24 : this.autoPilot ? 0x38bdf8 : 0xa1a1aa;
+    const opacity = isWarningDrift ? 0.30 : this.autoPilot ? 0.22 : 0.13;
+
+    const matL = this.laneGuideLeft.material as THREE.MeshBasicMaterial;
+    const matR = this.laneGuideRight.material as THREE.MeshBasicMaterial;
+    matL.color.setHex(colorHex);
+    matR.color.setHex(colorHex);
+    matL.opacity = opacity;
+    matR.opacity = opacity;
+  }
+
   // --- PARTICLE SYSTEM ---
   private initSparkSystem() {
     const maxSparks = 80;
@@ -1274,6 +1496,11 @@ export class GameEngine {
     this.trafficCars = [];
     this.activeAlert = null;
     this.activeFrontWarning = false;
+    this.turnSignal = null;
+    this.reactionGrade = null;
+    this.nearMissCount = 0;
+    this.isBrakingNow = false;
+    this.isAcceleratingNow = false;
 
     const playerLane = this.getClosestPlayerLaneIndex();
 
@@ -1607,8 +1834,13 @@ export class GameEngine {
     this.damage = 0;
     this.playerX = LANE_CENTERS[1];
     this.playerTargetX = LANE_CENTERS[1];
+    this.smoothedLaneGuideCenterX = LANE_CENTERS[1];
     this.activeAlert = null;
     this.activeFrontWarning = false;
+    this.lastReactionMs = null;
+    this.reactionGrade = null;
+    this.nearMissCount = 0;
+    this.turnSignal = null;
     this.spawnInitialTraffic();
   }
 
@@ -1646,6 +1878,11 @@ export class GameEngine {
     this.trafficCars = [];
     this.activeAlert = null;
     this.activeFrontWarning = false;
+    this.turnSignal = null;
+    this.reactionGrade = null;
+    this.nearMissCount = 0;
+    this.isBrakingNow = false;
+    this.isAcceleratingNow = false;
     if (this.leftMirrorBSM) {
       (this.leftMirrorBSM.material as THREE.MeshBasicMaterial).color.setHex(0x1e293b);
     }
@@ -1755,7 +1992,10 @@ export class GameEngine {
     if (this.activeAlert === side) {
       const reactionTime = Math.max(85, Math.round(performance.now() - this.lastAlertTimestamp));
       this.lastReactionMs = reactionTime;
-      this.score += Math.max(120, 450 - Math.round(reactionTime / 6));
+      this.reactionGrade =
+        reactionTime < 650 ? 'FAST' : reactionTime < 1200 ? 'GOOD' : 'LATE';
+      const gradeBonus = this.reactionGrade === 'FAST' ? 100 : 0;
+      this.score += Math.max(120, 450 - Math.round(reactionTime / 6)) + gradeBonus;
       this.streak += 1;
       this.activeAlert = null;
 
@@ -1799,6 +2039,14 @@ export class GameEngine {
     }
     if (this.studyAutopilotMode) {
       return;
+    }
+    if (
+      e.code === 'KeyA' ||
+      e.code === 'KeyD' ||
+      e.code === 'ArrowLeft' ||
+      e.code === 'ArrowRight'
+    ) {
+      this.initAudioContext();
     }
     this.keysPressed[e.code] = true;
     this.keysPressed[e.key] = true;
@@ -1958,12 +2206,24 @@ export class GameEngine {
     if (isSteerLeft) steerIntent -= 1;
     if (isSteerRight) steerIntent += 1;
 
+    const nowPerf = performance.now();
+    if (!this.studyAutopilotMode && steerIntent !== 0) {
+      this.turnSignal = steerIntent < 0 ? 'left' : 'right';
+      this.turnSignalHoldUntil = nowPerf + 450;
+      if (nowPerf - this.lastBlinkerSoundAt >= 400) {
+        this.lastBlinkerSoundAt = nowPerf;
+        this.playBlinkerTick();
+      }
+    } else if (this.studyAutopilotMode || nowPerf >= this.turnSignalHoldUntil) {
+      this.turnSignal = null;
+    }
+
     if (this.studyAutopilotMode) {
       this.autoPilot = true;
       this.playerTargetX = LANE_CENTERS[1];
       this.playerSpeed = 27.78;
     } else if (steerIntent !== 0) {
-      this.playerTargetX += steerIntent * 10.5 * delta;
+      this.playerTargetX += steerIntent * 12.2 * delta;
       this.playerTargetX = Math.max(-6.4, Math.min(6.4, this.playerTargetX));
     } else if (this.autoPilot) {
       // Auto-center into nearest highway lane
@@ -1979,7 +2239,7 @@ export class GameEngine {
     }
 
     // Smooth lateral car position easing
-    this.playerX += (this.playerTargetX - this.playerX) * Math.min(1.0, 10.0 * delta);
+    this.playerX += (this.playerTargetX - this.playerX) * Math.min(1.0, 12.5 * delta);
     this.playerX = Math.max(-6.6, Math.min(6.6, this.playerX));
 
     // Curved highway tangent heading at ego vehicle (z = 0)
@@ -1999,16 +2259,21 @@ export class GameEngine {
     this.playerCarGroup.rotation.z = (this.playerTargetX - this.playerX) * -0.045;
     this.playerCarGroup.rotation.y = egoRoadYaw + (this.playerTargetX - this.playerX) * -0.035;
 
-    // Throttle and Braking + Brake Light Flare
+    // Throttle and Braking + Brake Light Flare + Longitudinal Acceleration Physics
+    const prevSpeed = this.playerSpeed;
+    this.isBrakingNow = !this.studyAutopilotMode && Boolean(isBrake);
+    this.isAcceleratingNow = !this.studyAutopilotMode && Boolean(isThrottle);
     if (!this.studyAutopilotMode) {
       if (isThrottle) {
-        this.playerSpeed = Math.min(44.5, this.playerSpeed + 20.0 * delta); // up to 160 km/h
+        this.playerSpeed = Math.min(44.5, this.playerSpeed + 22.0 * delta); // up to 160 km/h
       } else if (isBrake) {
-        this.playerSpeed = Math.max(11.0, this.playerSpeed - 28.0 * delta); // down to 40 km/h
+        this.playerSpeed = Math.max(11.0, this.playerSpeed - 30.0 * delta); // down to 40 km/h
       } else {
         this.playerSpeed += (27.78 - this.playerSpeed) * 1.8 * delta; // cruise ~100 km/h
       }
     }
+    const instantAccel = (this.playerSpeed - prevSpeed) / Math.max(0.001, delta);
+    this.smoothedAccel += (instantAccel - this.smoothedAccel) * Math.min(1.0, 8.0 * delta);
 
     if (this.playerTaillightBar) {
       (this.playerTaillightBar.material as THREE.MeshBasicMaterial).color.setHex(
@@ -2026,8 +2291,13 @@ export class GameEngine {
     this.distanceTraveled += this.playerSpeed * delta;
     this.score += Math.round(this.playerSpeed * delta * 0.5);
 
-    // 3. Update Curved Highway Ribbons & Scroll Repeating Elements Along Curvature
+    // 3. Update Curved Highway Ribbons, AR Lane Rails & Scroll Repeating Elements Along Curvature
     this.updateCurvedRibbons();
+    const closestLaneIdx = this.getClosestPlayerLaneIndex();
+    const laneOffsetRaw = (this.playerX - LANE_CENTERS[closestLaneIdx]) / 2.0;
+    const laneOffsetClamped = Math.max(-1, Math.min(1, laneOffsetRaw));
+    this.updateLaneGuideRails(delta, Math.abs(laneOffsetClamped));
+    this.updateWindStreaks(delta, Math.round(this.playerSpeed * 3.6));
 
     for (let i = 0; i < this.scrollingObjects.length; i++) {
       const item = this.scrollingObjects[i];
@@ -2040,22 +2310,39 @@ export class GameEngine {
       item.obj.rotation.y = this.getRoadYaw(zNow);
     }
 
-    // 4. Update Player Vehicle and Cameras Aligned to Road Tangent Heading
+    // 4. Update Player Vehicle and Cameras Aligned to Road Tangent Heading + Dynamic FOV & Suspension Feel
     this.playerCarGroup.position.x = this.playerX;
 
+    const speedNorm = Math.max(0, Math.min(1, (this.playerSpeed * 3.6 - 40) / 120));
+    const targetFov = 58 + speedNorm * 10;
+    this.smoothedSpeedFov += (targetFov - this.smoothedSpeedFov) * Math.min(1.0, 6.0 * delta);
+    if (Math.abs(this.mainCamera.fov - this.smoothedSpeedFov) > 0.04) {
+      this.mainCamera.fov = this.smoothedSpeedFov;
+      this.mainCamera.updateProjectionMatrix();
+      this.chaseCamera.fov = this.smoothedSpeedFov + 2;
+      this.chaseCamera.updateProjectionMatrix();
+      this.hoodCamera.fov = this.smoothedSpeedFov + 4;
+      this.hoodCamera.updateProjectionMatrix();
+    }
+
+    const roadVibY = Math.sin(this.elapsedTime * 21.0) * 0.0022 * speedNorm;
+    const accelPitch = Math.max(-0.018, Math.min(0.012, this.smoothedAccel * 0.0011));
+    const targetCamRoll = Math.max(-0.016, Math.min(0.016, -(this.playerTargetX - this.playerX) * 0.006));
+    this.smoothedCameraRoll += (targetCamRoll - this.smoothedCameraRoll) * Math.min(1.0, 10.0 * delta);
+
     this.mainCamera.rotation.order = 'YXZ';
-    this.mainCamera.position.set(this.playerX + 0.12 * sinEgo, 1.24, 0.12 * cosEgo);
+    this.mainCamera.position.set(this.playerX + 0.12 * sinEgo, 1.24 + roadVibY, 0.12 * cosEgo);
     this.hoodCamera.rotation.order = 'YXZ';
-    this.hoodCamera.position.set(this.playerX - 1.25 * sinEgo, 1.08, -1.25 * cosEgo);
-    this.hoodCamera.rotation.set(0, egoRoadYaw, 0);
+    this.hoodCamera.position.set(this.playerX - 1.25 * sinEgo, 1.08 + roadVibY * 0.8, -1.25 * cosEgo);
+    this.hoodCamera.rotation.set(accelPitch * 0.8, egoRoadYaw, this.smoothedCameraRoll * 0.7);
 
     // Smoothly interpolate driver head pose for cockpit camera (active across all study blocks for natural cabin parallax)
     this.smoothedCameraYaw += (this.driverYawRad * 0.56 - this.smoothedCameraYaw) * Math.min(1.0, 12.0 * delta);
     this.smoothedCameraPitch +=
       (this.driverPitchRad * 0.40 - this.smoothedCameraPitch) * Math.min(1.0, 12.0 * delta);
     this.mainCamera.rotation.y = egoRoadYaw + this.smoothedCameraYaw;
-    this.mainCamera.rotation.x = this.smoothedCameraPitch;
-    this.mainCamera.rotation.z = 0;
+    this.mainCamera.rotation.x = this.smoothedCameraPitch + accelPitch;
+    this.mainCamera.rotation.z = this.smoothedCameraRoll;
 
     // Chase Camera follows player smoothly along the curve
     const chaseTargetX = this.playerX + 7.2 * sinEgo;
@@ -2096,9 +2383,11 @@ export class GameEngine {
     let closestThreatDist: number | null = null;
     let closestThreatClosingKmh: number | null = null;
     const currentThreats: ThreatObstacle[] = [];
+    const nearbyBlips: NearbyVehicleBlip[] = [];
 
     for (let i = this.trafficCars.length - 1; i >= 0; i--) {
       const car = this.trafficCars[i];
+      const prevZ = car.prevZ ?? car.mesh.position.z;
 
       if (car.id.startsWith('amb_study_')) {
         // Keep ambient study highway cruisers circulating smoothly well ahead of mirror blind-spot zones
@@ -2156,6 +2445,38 @@ export class GameEngine {
             car.zSpeed = Math.min(car.zSpeed, this.playerSpeed + 0.4);
           }
         }
+      } else if (car.role === 'cruiser' && !this.studyAutopilotMode) {
+        if ((car.brakeCooldown ?? 0) > 0) {
+          car.brakeCooldown = Math.max(0, (car.brakeCooldown ?? 0) - delta);
+        }
+        if (car.isBraking) {
+          car.brakeTimer = (car.brakeTimer ?? 0) - delta;
+          car.zSpeed += (Math.max(14, car.baseSpeed - 4.5) - car.zSpeed) * 4.5 * delta;
+          car.taillights.forEach((tl) => {
+            (tl.material as THREE.MeshBasicMaterial).color.setHex(0xff2222);
+            tl.scale.set(1.35, 1.35, 1);
+          });
+          if ((car.brakeTimer ?? 0) <= 0) {
+            car.isBraking = false;
+            car.taillights.forEach((tl) => {
+              (tl.material as THREE.MeshBasicMaterial).color.setHex(0xef4444);
+              tl.scale.set(1, 1, 1);
+            });
+          }
+        } else {
+          car.zSpeed += (car.baseSpeed - car.zSpeed) * 2.5 * delta;
+          if (
+            (car.brakeCooldown ?? 0) <= 0 &&
+            car.mesh.position.z < -12 &&
+            car.mesh.position.z > -36 &&
+            Math.abs(car.currentX - this.playerX) < 2.2 &&
+            Math.random() < 0.35 * delta
+          ) {
+            car.isBraking = true;
+            car.brakeTimer = 1.1;
+            car.brakeCooldown = 6.5;
+          }
+        }
       }
 
       // Smooth lane changing for AI cars
@@ -2186,6 +2507,25 @@ export class GameEngine {
       const carZ = car.mesh.position.z;
       car.mesh.position.x = this.getRoadCenterX(carZ) + car.currentX;
       car.mesh.rotation.y = this.getRoadYaw(carZ) + laneChangeYaw;
+
+      // Clean Pass / Safe Overtake bonus in Simulator mode
+      if (
+        !this.studyAutopilotMode &&
+        !car.cleanPassAwarded &&
+        !car.id.startsWith('amb_study_') &&
+        !car.id.startsWith('study_') &&
+        prevZ > 0 &&
+        carZ <= 0 &&
+        Math.abs(car.currentX - this.playerX) > 1.7 &&
+        this.collisionCooldown <= 0
+      ) {
+        if (car.isAcknowledged || car.blindSpotNotified || Math.abs(relativeSpeed) > 1.5) {
+          car.cleanPassAwarded = true;
+          this.nearMissCount += 1;
+          this.score += 75;
+        }
+      }
+      car.prevZ = carZ;
 
       // Spin AI car wheels
       car.wheels.forEach((w) => {
@@ -2296,6 +2636,20 @@ export class GameEngine {
         });
       }
 
+      // Collect nearby vehicle blips for Simulator Windshield HUD (strictly empty during Study mode)
+      if (!this.suppressStudyVisualAlerts && Math.abs(relZ) <= 38.0 && Math.abs(relX) <= 8.5) {
+        const isCarAlert =
+          !car.isAcknowledged && (car.blindSpotNotified || car.tailgateNotified || isFrontHazard);
+        nearbyBlips.push({
+          id: car.id,
+          relX: parseFloat(relX.toFixed(2)),
+          relZ: parseFloat(relZ.toFixed(2)),
+          isAlert: isCarAlert,
+          isAcknowledged: car.isAcknowledged,
+          isBraking: Boolean(car.isBraking)
+        });
+      }
+
       // Despawn vehicles once far ahead or far behind
       if (car.mesh.position.z < -135 || car.mesh.position.z > 110) {
         this.scene.remove(car.mesh);
@@ -2392,6 +2746,7 @@ export class GameEngine {
     this.updateClusterScreen(speedKmh, rpm, gear);
 
     // 10. Push Live Telemetry & Threats to React (~15 Hz throttling)
+    this.latestNearbyBlips = nearbyBlips;
     const now = performance.now();
     if (now - this.lastHUDUpdate > 65 || this.activeAlert !== this.lastSentAlert) {
       this.lastHUDUpdate = now;
@@ -2413,9 +2768,17 @@ export class GameEngine {
         damage: this.damage,
         cameraMode: this.cameraMode,
         autoPilot: this.autoPilot,
-        currentLane: this.getClosestPlayerLaneIndex() + 1,
+        currentLane: closestLaneIdx + 1,
         threatDistanceM: closestThreatDist,
-        threatClosingKmh: closestThreatClosingKmh
+        threatClosingKmh: closestThreatClosingKmh,
+        turnSignal: this.turnSignal,
+        isBraking: this.isBrakingNow,
+        isAccelerating: this.isAcceleratingNow,
+        laneOffsetNormalized: parseFloat(laneOffsetClamped.toFixed(2)),
+        lateralG: parseFloat(Math.max(-1, Math.min(1, (this.playerTargetX - this.playerX) / 2.2)).toFixed(2)),
+        nearbyBlips: this.suppressStudyVisualAlerts ? [] : this.latestNearbyBlips,
+        reactionGrade: this.reactionGrade,
+        nearMissCount: this.nearMissCount
       });
     }
 

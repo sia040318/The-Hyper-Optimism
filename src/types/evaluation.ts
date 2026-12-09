@@ -1,4 +1,22 @@
 import { ProxyTarget } from './threats';
+import { GazeZone } from './gaze';
+
+export interface PersistentFeedbackState {
+  lastInputZone: GazeZone | null;
+  lastInputAt: number;
+  acceptedZone: GazeZone | null;
+  acceptedRtMs: number | null;
+  alarmEndPerfMs: number | null;
+  alarmRemainingMs: number;
+  alarmTotalMs: number;
+}
+
+export interface StudyTrialProgress {
+  current: number;
+  total: number;
+  conditionLabel: string;
+  conditionLabelKo: string;
+}
 
 export type StudyCondition = '3D_HRTF' | 'STEREO_BASELINE';
 

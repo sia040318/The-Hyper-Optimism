@@ -26,12 +26,20 @@ export interface SurveyQuestionConfig {
   id: string;
   /** Short category badge displayed above the question */
   category: string;
+  /** Korean category badge displayed alongside English */
+  categoryKo: string;
   /** Question text presented to the participant */
   prompt: string;
+  /** Korean question text presented alongside English */
+  promptKo: string;
   /** Label shown at the left end (0) of the slider */
   lowLabel: string;
+  /** Korean label shown at the left end (0) of the slider */
+  lowLabelKo: string;
   /** Label shown at the right end (10) of the slider */
   highLabel: string;
+  /** Korean label shown at the right end (10) of the slider */
+  highLabelKo: string;
   /** Which study parts show this question (1 = Localization, 2 = Alarm Fatigue) */
   applicableParts: StudyPartNumber[];
   /** Hint for analytics interpretation (true when lower numbers are better) */
@@ -47,45 +55,65 @@ export const SURVEY_QUESTIONS: SurveyQuestionConfig[] = [
   {
     id: 'directional_clarity',
     category: 'SPATIAL CLARITY',
+    categoryKo: '방향 인지 명확성',
     prompt: 'How easily could you identify which direction the hazard came from?',
+    promptKo: '위험 차량이 어느 방향에서 접근하는지 얼마나 쉽게 파악할 수 있었습니까?',
     lowLabel: '0 = Impossible to tell',
+    lowLabelKo: '0 = 전혀 알 수 없음',
     highLabel: '10 = Immediately obvious',
+    highLabelKo: '10 = 즉시 명확하게 파악',
     applicableParts: [1, 2],
     lowerIsBetter: false
   },
   {
     id: 'front_rear_distinction',
     category: 'FRONT / REAR DISCRIMINATION',
+    categoryKo: '전방 / 후방 구분',
     prompt: 'How confident were you telling front warnings apart from rear warnings?',
+    promptKo: '전방 경보와 후방 경보를 구분하는 데 얼마나 확신이 있었습니까?',
     lowLabel: '0 = Constant confusion',
+    lowLabelKo: '0 = 계속 혼동됨',
     highLabel: '10 = Completely distinct',
+    highLabelKo: '10 = 완전히 구분됨',
     applicableParts: [1],
     lowerIsBetter: false
   },
   {
     id: 'mental_effort',
     category: 'COGNITIVE WORKLOAD',
+    categoryKo: '인지적 부담',
     prompt: 'How much concentration did it take to interpret the audio warnings?',
+    promptKo: '경보음을 해석하고 반응하는 데 얼마나 많은 집중력이 필요했습니까?',
     lowLabel: '0 = Effortless',
+    lowLabelKo: '0 = 전혀 부담 없음',
     highLabel: '10 = Exhausting',
+    highLabelKo: '10 = 매우 피로함',
     applicableParts: [1, 2],
     lowerIsBetter: true
   },
   {
     id: 'alarm_annoyance',
     category: 'ALARM FATIGUE & ANNOYANCE',
+    categoryKo: '경보 피로도 및 불쾌감',
     prompt: 'How irritating or overwhelming did the warning sounds feel?',
+    promptKo: '경보음이 얼마나 거슬리거나 부담스럽게 느껴졌습니까?',
     lowLabel: '0 = Not at all annoying',
+    lowLabelKo: '0 = 전혀 거슬리지 않음',
     highLabel: '10 = Unbearable',
+    highLabelKo: '10 = 견디기 힘들 정도',
     applicableParts: [1, 2],
     lowerIsBetter: true
   },
   {
     id: 'system_trust',
     category: 'REAL-WORLD TRUST',
+    categoryKo: '실제 주행 신뢰도',
     prompt: 'How comfortable would you feel relying on this alert system in real highway driving?',
+    promptKo: '실제 고속도로 주행 시 이 경보 시스템에 얼마나 안심하고 의존할 수 있겠습니까?',
     lowLabel: '0 = Would turn it off',
+    lowLabelKo: '0 = 꺼두고 싶음',
     highLabel: '10 = Completely trust it',
+    highLabelKo: '10 = 전적으로 신뢰함',
     applicableParts: [1, 2],
     lowerIsBetter: false
   }
@@ -164,6 +192,7 @@ export interface ConditionMeta {
   part: StudyPartNumber;
   label: string;
   shortLabel: string;
+  shortLabelKo: string;
   description: string;
   accentColor: string;
   badgeBg: string;
@@ -175,6 +204,7 @@ export const CONDITION_META: Record<StudyConditionType, ConditionMeta> = {
     part: 1,
     label: 'Mono Non-Spatial Baseline',
     shortLabel: 'Mono',
+    shortLabelKo: '모노 기준선',
     description: 'Single center-channel alert with no directional panning or pinna filtering.',
     accentColor: '#a1a1aa',
     badgeBg: 'rgba(161, 161, 170, 0.12)'
@@ -184,6 +214,7 @@ export const CONDITION_META: Record<StudyConditionType, ConditionMeta> = {
     part: 1,
     label: 'Stereo ILD Baseline',
     shortLabel: 'Stereo',
+    shortLabelKo: '스테레오 기준선',
     description: 'Standard left/right equal-power panning without 3D HRTF or front-back pinna cues.',
     accentColor: '#fbbf24',
     badgeBg: 'rgba(251, 191, 36, 0.12)'
@@ -193,6 +224,7 @@ export const CONDITION_META: Record<StudyConditionType, ConditionMeta> = {
     part: 1,
     label: '3D HRTF + Pinna Spatial Audio',
     shortLabel: '3D Spatial',
+    shortLabelKo: '3D 공간 음향',
     description: 'Full 3D HRTF directional audio with 4.2 kHz pinna notch and cabin early reflections.',
     accentColor: '#38bdf8',
     badgeBg: 'rgba(56, 189, 248, 0.12)'
@@ -202,6 +234,7 @@ export const CONDITION_META: Record<StudyConditionType, ConditionMeta> = {
     part: 2,
     label: 'Mono Persistent Alarm',
     shortLabel: 'Mono Persistent',
+    shortLabelKo: '모노 지속 경보',
     description: 'Non-spatial center dashboard buzzer that keeps sounding for 3.0s even after mirror check.',
     accentColor: '#f87171',
     badgeBg: 'rgba(248, 113, 113, 0.12)'
@@ -211,6 +244,7 @@ export const CONDITION_META: Record<StudyConditionType, ConditionMeta> = {
     part: 2,
     label: 'Stereo Persistent Alarm',
     shortLabel: 'Stereo Persistent',
+    shortLabelKo: '스테레오 지속 경보',
     description: 'Standard 2D Left/Right stereo panning (no 3D HRTF or head tracking) that persists for 3.0s after mirror check.',
     accentColor: '#fbbf24',
     badgeBg: 'rgba(251, 191, 36, 0.12)'
@@ -220,6 +254,7 @@ export const CONDITION_META: Record<StudyConditionType, ConditionMeta> = {
     part: 2,
     label: '3D Head-Tracked Persistent',
     shortLabel: '3D Persistent',
+    shortLabelKo: '3D 지속 경보',
     description: 'Head-tracked 3D HRTF + pinna directional warning that persists for 3.0s after mirror check.',
     accentColor: '#38bdf8',
     badgeBg: 'rgba(56, 189, 248, 0.12)'
@@ -229,6 +264,7 @@ export const CONDITION_META: Record<StudyConditionType, ConditionMeta> = {
     part: 2,
     label: 'Gaze-Contingent 3D ADAS',
     shortLabel: 'Gaze-Contingent 3D',
+    shortLabelKo: '시선 연동 3D ADAS',
     description: 'Head-tracked 3D spatial warning that mutes immediately upon 180 ms mirror gaze dwell (C6→G6 earcon).',
     accentColor: '#34d399',
     badgeBg: 'rgba(52, 211, 153, 0.12)'
@@ -245,6 +281,15 @@ export function getBlindedConditionLabel(part: StudyPartNumber, blockOrderOneBas
     return labels[(Math.max(1, blockOrderOneBased) - 1) % labels.length];
   }
   const labels = ['Alert System A', 'Alert System B', 'Alert System C'];
+  return labels[(Math.max(1, blockOrderOneBased) - 1) % labels.length];
+}
+
+export function getBlindedConditionLabelKo(part: StudyPartNumber, blockOrderOneBased: number): string {
+  if (part === 1) {
+    const labels = ['오디오 프로필 A', '오디오 프로필 B', '오디오 프로필 C'];
+    return labels[(Math.max(1, blockOrderOneBased) - 1) % labels.length];
+  }
+  const labels = ['경보 시스템 A', '경보 시스템 B', '경보 시스템 C'];
   return labels[(Math.max(1, blockOrderOneBased) - 1) % labels.length];
 }
 

@@ -6,7 +6,8 @@ import {
   STUDY_PARAMETERS,
   SURVEY_QUESTIONS,
   StudyConditionType,
-  getBlindedConditionLabel
+  getBlindedConditionLabel,
+  getBlindedConditionLabelKo
 } from '../../config/studyConfig';
 import { SpatialAudioEngine } from '../../audio/SpatialAudioEngine';
 import { GameWindowHandle } from '../../game';
@@ -34,6 +35,7 @@ import { ProgressiveSurveyModal } from './ProgressiveSurveyModal';
 import { StudyCalibrationStep } from './StudyCalibrationStep';
 import { StudyCompleteView } from './StudyCompleteView';
 import { GazeZone, InBrowserVisionDiagnostics } from '../../types/gaze';
+import { PersistentFeedbackState, StudyTrialProgress } from '../../types/evaluation';
 import { ProxyTarget } from '../../types/threats';
 import { Button } from '@/components/ui/button';
 import {
@@ -44,7 +46,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog';
-import { Crosshair, LogOut, Play } from 'lucide-react';
+import { Check, Crosshair, LogOut, Play } from 'lucide-react';
 
 export type StudyVisualMode =
   | 'OFF'
@@ -66,7 +68,43 @@ interface StudyOrchestratorProps {
   onAudioActiveChange: (active: boolean) => void;
   onStudyVisualModeChange: (mode: StudyVisualMode) => void;
   onDisableMirrorClicksChange?: (disabled: boolean) => void;
+  onPersistentFeedbackChange?: (state: PersistentFeedbackState | null) => void;
+  onStudyTrialProgressChange?: (progress: StudyTrialProgress | null) => void;
+  onStudyControlsAtBottomChange?: (visible: boolean) => void;
+  mirrorInputNonce?: { zone: GazeZone; seq: number } | null;
 }
+
+const AlarmCycleCountdownBar: React.FC<{ remainingMs: number; totalMs: number }> = ({
+  remainingMs,
+  totalMs
+}) => {
+  const initialPct = Math.max(0, Math.min(100, (remainingMs / Math.max(1, totalMs)) * 100));
+  const [widthPct, setWidthPct] = useState(initialPct);
+
+  useEffect(() => {
+    setWidthPct(initialPct);
+    let raf2 = 0;
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => setWidthPct(0));
+    });
+    return () => {
+      cancelAnimationFrame(raf1);
+      cancelAnimationFrame(raf2);
+    };
+  }, [initialPct, remainingMs]);
+
+  return (
+    <div className="pointer-events-none absolute right-0 bottom-0 left-0 h-[2px] bg-border/50">
+      <div
+        className="h-full bg-warning/85"
+        style={{
+          width: `${widthPct}%`,
+          transition: `width ${remainingMs}ms linear`
+        }}
+      />
+    </div>
+  );
+};
 
 type OrchestratorPhase =
   | 'STEP0_GATE'
@@ -102,7 +140,11 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
   onSimulateGaze,
   onAudioActiveChange,
   onStudyVisualModeChange,
-  onDisableMirrorClicksChange
+  onDisableMirrorClicksChange,
+  onPersistentFeedbackChange,
+  onStudyTrialProgressChange,
+  onStudyControlsAtBottomChange,
+  mirrorInputNonce
 }) => {
   // Participant & Passcode State
   const [participantId, setParticipantId] = useState(() => {
@@ -149,9 +191,14 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
   const [currentTrialIdx, setCurrentTrialIdx] = useState(0);
   const [trialSubState, setTrialSubState] = useState<TrialSubState>('INTER_TRIAL');
   const [showGazeFallbackPrompt, setShowGazeFallbackPrompt] = useState(false);
-  const [statusBanner, setStatusBanner] = useState<string>('Stand by...');
+  const [statusBanner, setStatusBanner] = useState<string>('Stand by... · 대기 중...');
   const [lastTrialRtMs, setLastTrialRtMs] = useState<number | null>(null);
   const [isExitConfirmOpen, setIsExitConfirmOpen] = useState(false);
+  const [persistentFeedback, setPersistentFeedback] = useState<PersistentFeedbackState | null>(null);
+  const [pressHighlightZone, setPressHighlightZone] = useState<GazeZone | null>(null);
+  const pressHighlightTimerRef = useRef<number | null>(null);
+  const lastProcessedExplicitRef = useRef<{ zone: GazeZone; at: number } | null>(null);
+  const lastHandledMirrorSeqRef = useRef<number>(0);
 
   // Progressive Survey State (kept 100% compatible with existing questionnaire schema)
   const [surveyModalOpen, setSurveyModalOpen] = useState(false);
@@ -287,6 +334,36 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
     return () => cancelAnimationFrame(rafId);
   }, [isOpen, isWebcamRunning, phase, activePlan, trackingMode, surveyModalOpen]);
 
+  useEffect(() => {
+    onPersistentFeedbackChange?.(persistentFeedback);
+  }, [persistentFeedback, onPersistentFeedbackChange]);
+
+  useEffect(() => {
+    if (!isOpen || !isRunningOnHighway || !activePlan || surveyModalOpen) {
+      onStudyTrialProgressChange?.(null);
+      onStudyControlsAtBottomChange?.(false);
+      return;
+    }
+    onStudyTrialProgressChange?.({
+      current: currentTrialIdx + 1,
+      total: activePlan.trials.length,
+      conditionLabel: getBlindedConditionLabel(2, activePlan.conditionOrder),
+      conditionLabelKo: getBlindedConditionLabelKo(2, activePlan.conditionOrder)
+    });
+    onStudyControlsAtBottomChange?.(useSimFallback || showGazeFallbackPrompt || !isWebcamRunning);
+  }, [
+    isOpen,
+    isRunningOnHighway,
+    activePlan,
+    surveyModalOpen,
+    currentTrialIdx,
+    useSimFallback,
+    showGazeFallbackPrompt,
+    isWebcamRunning,
+    onStudyTrialProgressChange,
+    onStudyControlsAtBottomChange
+  ]);
+
   // Sync mirror click lock with App -> GameWindow (disable accidental clicks during webcam trials until fallback)
   useEffect(() => {
     const shouldDisable =
@@ -391,13 +468,31 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
 
     clearAllTimers();
     setIsCalibratingCrosshair(false);
+    setPersistentFeedback(null);
+    setPressHighlightZone(null);
+    if (pressHighlightTimerRef.current !== null) {
+      clearTimeout(pressHighlightTimerRef.current);
+      pressHighlightTimerRef.current = null;
+    }
     audioEngine.stopStudyTrialAlert();
     audioEngine.setAmbientEnabled(false);
     audioEngine.setStudyAudioMode(null);
     audioEngine.setThreatAlertsSuspended(false);
     onStudyVisualModeChange('OFF');
+    onPersistentFeedbackChange?.(null);
+    onStudyTrialProgressChange?.(null);
+    onStudyControlsAtBottomChange?.(false);
     gameWindowRef.current?.setStudyAutopilotMode(false, false);
-  }, [isOpen, clearAllTimers, audioEngine, onStudyVisualModeChange, gameWindowRef]);
+  }, [
+    isOpen,
+    clearAllTimers,
+    audioEngine,
+    onStudyVisualModeChange,
+    onPersistentFeedbackChange,
+    onStudyTrialProgressChange,
+    onStudyControlsAtBottomChange,
+    gameWindowRef
+  ]);
 
   const handleStartWebcam = async () => {
     setWebcamError(null);
@@ -500,6 +595,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
       trialOnsetPerfRef.current = performance.now();
       trialOnsetWallMsRef.current = Date.now();
       lastSamplePerfRef.current = trialOnsetPerfRef.current;
+      setPersistentFeedback(null);
       setTrialSubState('AWAITING_RESPONSE');
       trialSubStateRef.current = 'AWAITING_RESPONSE';
 
@@ -511,19 +607,18 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
         }
       });
 
-      setStatusBanner('Alert active — glance at the matching mirror');
+      setStatusBanner('Alert active — glance at matching mirror · 경보 발생 — 해당 미러를 확인하세요');
 
-      if (plan.condition === 'GAZE_CONTINGENT_3D') {
-        scheduleTimeout(() => {
-          if (
-            trialTokenRef.current === myToken &&
-            !trialResolvedRef.current &&
-            confirmedRtRef.current === null
-          ) {
-            setShowGazeFallbackPrompt(true);
-          }
-        }, STUDY_PARAMETERS.gazeFallbackTimeoutMs);
-      }
+      // Symmetric fallback unlock across ALL conditions so webcam misses never trap Mono/Stereo blocks
+      scheduleTimeout(() => {
+        if (
+          trialTokenRef.current === myToken &&
+          !trialResolvedRef.current &&
+          confirmedRtRef.current === null
+        ) {
+          setShowGazeFallbackPrompt(true);
+        }
+      }, STUDY_PARAMETERS.gazeFallbackTimeoutMs);
 
       // Symmetric max response timeout across all 3 conditions (eliminates censoring bias)
       scheduleTimeout(() => {
@@ -632,8 +727,9 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
       setTrialSubState('TRIAL_FEEDBACK');
       trialSubStateRef.current = 'TRIAL_FEEDBACK';
       setShowGazeFallbackPrompt(false);
+      setPersistentFeedback(null);
       if (respondedZone === 'TIMEOUT') {
-        setStatusBanner('Response window elapsed — advancing');
+        setStatusBanner('Response window elapsed — advancing · 응답 시간 초과 — 다음 시행으로');
       }
       onSimulateGaze('CENTER', true, 0);
 
@@ -661,6 +757,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
       setTrialSubState('INTER_TRIAL');
       trialSubStateRef.current = 'INTER_TRIAL';
       setShowGazeFallbackPrompt(false);
+      setPersistentFeedback(null);
       trialResolvedRef.current = false;
       trialFirstRespMsRef.current = null;
       trialFirstWrongZoneRef.current = null;
@@ -674,7 +771,9 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
       audioEngine.stopStudyTrialAlert();
       gameWindowRef.current?.clearStudyHazards(false);
       onSimulateGaze('CENTER', true, 0);
-      setStatusBanner(`Eyes forward on highway · Trial ${idx + 1}/${plan.trials.length}`);
+      setStatusBanner(
+        `Eyes forward on highway · Trial ${idx + 1}/${plan.trials.length} · 정면 주시`
+      );
 
       scheduleTimeout(() => {
         if (phaseRef.current !== 'TRIAL_RUNNING' || trialTokenRef.current !== myToken) return;
@@ -685,7 +784,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
         ) {
           setTrialSubState('WAITING_FOR_CENTER');
           trialSubStateRef.current = 'WAITING_FOR_CENTER';
-          setStatusBanner('Look forward at the highway (or press R to recenter)');
+          setStatusBanner('Look forward at highway (or press R) · 정면을 바라보세요 (R 재보정)');
 
           // Escape timeout so WAITING_FOR_CENTER can never deadlock
           scheduleTimeout(() => {
@@ -736,6 +835,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
     setCurrentTrialIdx(0);
     currentTrialIdxRef.current = 0;
     setLastTrialRtMs(null);
+    setPersistentFeedback(null);
 
     audioEngine.setStudyAudioMode(cond);
     onStudyVisualModeChange(
@@ -750,9 +850,12 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
 
     if (withCountdown) {
       const label = getBlindedConditionLabel(2, targetBlockIdx + 1);
+      const labelKo = getBlindedConditionLabelKo(2, targetBlockIdx + 1);
       setTrialSubState('BLOCK_COUNTDOWN');
       trialSubStateRef.current = 'BLOCK_COUNTDOWN';
-      setStatusBanner(`${label} (${targetBlockIdx + 1}/${ord.length}) · Eyes forward — starting...`);
+      setStatusBanner(
+        `${label} · ${labelKo} (${targetBlockIdx + 1}/${ord.length}) · Eyes forward — starting...`
+      );
       scheduleTimeout(() => {
         if (phaseRef.current === 'TRIAL_RUNNING') {
           runTrial(plan, 0);
@@ -881,43 +984,83 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
     setPhase('STUDY_COMPLETE');
   };
 
-  // Monitor mirror gaze during active AWAITING_RESPONSE trials
-  useEffect(() => {
-    if (
-      phase !== 'TRIAL_RUNNING' ||
-      trialSubState !== 'AWAITING_RESPONSE' ||
-      surveyModalOpen ||
-      isExitConfirmOpen
-    ) {
-      return;
+  const triggerPressHighlight = useCallback((zone: GazeZone) => {
+    setPressHighlightZone(zone);
+    if (pressHighlightTimerRef.current !== null) {
+      clearTimeout(pressHighlightTimerRef.current);
     }
-    const plan = activePlanRef.current;
-    if (!plan || trialResolvedRef.current) return;
-    const trial = plan.trials[currentTrialIdxRef.current];
-    if (!trial) return;
+    pressHighlightTimerRef.current = window.setTimeout(() => {
+      setPressHighlightZone(null);
+      pressHighlightTimerRef.current = null;
+    }, 180);
+  }, []);
 
-    if (
-      currentGaze === 'LEFT_MIRROR' ||
-      currentGaze === 'RIGHT_MIRROR' ||
-      currentGaze === 'REAR_MIRROR'
-    ) {
-      const elapsedMs = Math.max(50, Math.round(performance.now() - trialOnsetPerfRef.current));
+  // Unified mirror-response handler for both webcam gaze transitions and explicit key/click inputs
+  const processMirrorResponse = useCallback(
+    (zone: GazeZone, fromExplicitInput: boolean) => {
+      if (
+        phaseRef.current !== 'TRIAL_RUNNING' ||
+        trialSubStateRef.current !== 'AWAITING_RESPONSE' ||
+        surveyModalOpen ||
+        isExitConfirmOpen
+      ) {
+        return;
+      }
+      if (zone !== 'LEFT_MIRROR' && zone !== 'RIGHT_MIRROR' && zone !== 'REAR_MIRROR') {
+        return;
+      }
+
+      const now = performance.now();
+      if (fromExplicitInput) {
+        lastProcessedExplicitRef.current = { zone, at: now };
+      } else if (
+        lastProcessedExplicitRef.current &&
+        lastProcessedExplicitRef.current.zone === zone &&
+        now - lastProcessedExplicitRef.current.at < 150
+      ) {
+        return;
+      }
+
+      const plan = activePlanRef.current;
+      if (!plan || trialResolvedRef.current) return;
+      const trial = plan.trials[currentTrialIdxRef.current];
+      if (!trial) return;
+
+      const isPersistent = plan.condition !== 'GAZE_CONTINGENT_3D';
+
+      // Neutral input receipt flash on persistent blocks so any press/click feels responsive
+      if (isPersistent && confirmedRtRef.current === null) {
+        triggerPressHighlight(zone);
+        setPersistentFeedback((prev) => ({
+          lastInputZone: zone,
+          lastInputAt: now,
+          acceptedZone: prev?.acceptedZone ?? null,
+          acceptedRtMs: prev?.acceptedRtMs ?? null,
+          alarmEndPerfMs: prev?.alarmEndPerfMs ?? null,
+          alarmRemainingMs: prev?.alarmRemainingMs ?? 0,
+          alarmTotalMs: prev?.alarmTotalMs ?? STUDY_PARAMETERS.traditionalAlarmMaxDurationMs
+        }));
+      }
+
+      const elapsedMs = Math.max(50, Math.round(now - trialOnsetPerfRef.current));
       if (trialFirstRespMsRef.current === null) {
         trialFirstRespMsRef.current = elapsedMs;
       }
 
-      if (currentGaze === trial.targetZone) {
+      if (zone === trial.targetZone) {
         if (confirmedRtRef.current === null) {
           confirmedRtRef.current = elapsedMs;
           setShowGazeFallbackPrompt(false);
           clearAllTimers();
 
-          if (plan.condition === 'GAZE_CONTINGENT_3D') {
+          if (!isPersistent) {
             setLastTrialRtMs(elapsedMs);
             gameWindowRef.current?.clearStudyHazards(true);
             setTrialSubState('TRIAL_FEEDBACK');
             trialSubStateRef.current = 'TRIAL_FEEDBACK';
-            setStatusBanner(`Gaze verified in ${elapsedMs} ms · Alert silenced`);
+            setStatusBanner(
+              `Gaze verified (${elapsedMs} ms) · Alert silenced / 시선 확인됨 · 경보 종료`
+            );
             scheduleTimeout(() => {
               finalizeTrialRef.current(
                 plan,
@@ -928,8 +1071,10 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
               );
             }, 260);
           } else {
-            // Persistent blocks: record RT silently in background without showing gaze-lock UI or silencing alert
+            // Persistent blocks: record RT, emit non-tonal tactile tick, show neutral logged state + 3.0s countdown bar
             const persistentFloor = STUDY_PARAMETERS.traditionalAlarmMaxDurationMs;
+            audioEngine.playInputAckTick();
+
             if (elapsedMs >= persistentFloor) {
               finalizeTrialRef.current(
                 plan,
@@ -940,6 +1085,18 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
               );
             } else {
               const remaining = persistentFloor - elapsedMs;
+              setPersistentFeedback({
+                lastInputZone: zone,
+                lastInputAt: now,
+                acceptedZone: zone,
+                acceptedRtMs: elapsedMs,
+                alarmEndPerfMs: now + remaining,
+                alarmRemainingMs: remaining,
+                alarmTotalMs: persistentFloor
+              });
+              setStatusBanner(
+                `Check logged (${elapsedMs} ms) · Alert cycle completing / 응답 기록됨 · 경보 종료 대기 중`
+              );
               scheduleTimeout(() => {
                 finalizeTrialRef.current(
                   plan,
@@ -954,12 +1111,47 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
         }
       } else if (confirmedRtRef.current === null) {
         if (trialFirstWrongZoneRef.current === null) {
-          trialFirstWrongZoneRef.current = currentGaze;
+          trialFirstWrongZoneRef.current = zone;
         }
         trialWrongAttemptsRef.current += 1;
       }
+    },
+    [
+      audioEngine,
+      clearAllTimers,
+      gameWindowRef,
+      isExitConfirmOpen,
+      scheduleTimeout,
+      surveyModalOpen,
+      triggerPressHighlight
+    ]
+  );
+
+  // Monitor webcam mirror gaze transitions during active AWAITING_RESPONSE trials
+  useEffect(() => {
+    if (
+      phase !== 'TRIAL_RUNNING' ||
+      trialSubState !== 'AWAITING_RESPONSE' ||
+      surveyModalOpen ||
+      isExitConfirmOpen
+    ) {
+      return;
     }
-  }, [phase, trialSubState, surveyModalOpen, isExitConfirmOpen, currentGaze, clearAllTimers, gameWindowRef, scheduleTimeout]);
+    if (
+      currentGaze === 'LEFT_MIRROR' ||
+      currentGaze === 'RIGHT_MIRROR' ||
+      currentGaze === 'REAR_MIRROR'
+    ) {
+      processMirrorResponse(currentGaze, false);
+    }
+  }, [phase, trialSubState, surveyModalOpen, isExitConfirmOpen, currentGaze, processMirrorResponse]);
+
+  // Process direct mirror bezel clicks forwarded from GameWindow even if zone matches currentGaze
+  useEffect(() => {
+    if (!mirrorInputNonce || mirrorInputNonce.seq === lastHandledMirrorSeqRef.current) return;
+    lastHandledMirrorSeqRef.current = mirrorInputNonce.seq;
+    processMirrorResponse(mirrorInputNonce.zone, true);
+  }, [mirrorInputNonce, processMirrorResponse]);
 
   // Quick [R] recenter hotkey during active study trials
   useEffect(() => {
@@ -989,17 +1181,29 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
       return;
     }
     const onKey = (e: KeyboardEvent) => {
+      if (e.repeat) return;
       if ((e.target as HTMLElement).tagName === 'INPUT') return;
       if (!useSimFallback && !showGazeFallbackPrompt && isWebcamRunning) return;
       const gaze = getMirrorKeyGaze(e.key);
       if (gaze) {
         e.preventDefault();
         onSimulateGaze(gaze, true);
+        processMirrorResponse(gaze, true);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [phase, trialSubState, surveyModalOpen, isExitConfirmOpen, useSimFallback, showGazeFallbackPrompt, isWebcamRunning, onSimulateGaze]);
+  }, [
+    phase,
+    trialSubState,
+    surveyModalOpen,
+    isExitConfirmOpen,
+    useSimFallback,
+    showGazeFallbackPrompt,
+    isWebcamRunning,
+    onSimulateGaze,
+    processMirrorResponse
+  ]);
 
   // --- SURVEY SUBMIT WITH NON-BLOCKING BACKGROUND AWS SYNC ---
   const handleSurveySubmit = (
@@ -1122,6 +1326,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
   const handleRequestPauseExit = () => {
     clearAllTimers();
     setIsCalibratingCrosshair(false);
+    setPersistentFeedback(null);
     audioEngine.stopStudyTrialAlert();
     audioEngine.setAmbientEnabled(false);
     gameWindowRef.current?.clearStudyHazards(false);
@@ -1167,6 +1372,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
   const handleStartNextParticipant = () => {
     clearAllTimers();
     trialTokenRef.current += 1;
+    setPersistentFeedback(null);
     audioEngine.stopStudyTrialAlert();
     audioEngine.setAmbientEnabled(false);
     audioEngine.setStudyAudioMode(null);
@@ -1384,11 +1590,19 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
     }
   };
 
-  // Build blinded condition label map for progressive surveys
+  // Build blinded condition label maps (EN + KO) for progressive surveys
   const blindedLabelsMap = useMemo(() => {
     const map: Record<string, string> = {};
     conditionOrder.forEach((cond, i) => {
       map[cond] = getBlindedConditionLabel(2, i + 1);
+    });
+    return map;
+  }, [conditionOrder]);
+
+  const blindedLabelsKoMap = useMemo(() => {
+    const map: Record<string, string> = {};
+    conditionOrder.forEach((cond, i) => {
+      map[cond] = getBlindedConditionLabelKo(2, i + 1);
     });
     return map;
   }, [conditionOrder]);
@@ -1489,33 +1703,38 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
             const blockNum = blockIdx + 1;
             const totalBlocks = conditionOrder.length;
             const blindedLabel = getBlindedConditionLabel(2, blockNum);
+            const blindedLabelKo = getBlindedConditionLabelKo(2, blockNum);
             return (
               <>
                 <div>
                   <div className="font-mono text-[11px] uppercase tracking-[0.08em] text-brand">
-                    Resume Study · System {blockNum} of {totalBlocks}
+                    Resume Study · 이어하기 · System {blockNum} of {totalBlocks}
                   </div>
                   <h2 className="mt-1.5 font-heading text-2xl font-semibold tracking-[-0.03em] text-foreground">
-                    {blindedLabel}
+                    {blindedLabel}{' '}
+                    <span className="font-normal text-muted-foreground">/ {blindedLabelKo}</span>
                   </h2>
                   <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
                     Keep your eyes ahead on the highway. When an audio alert sounds, glance at the Left, Rear, or Right mirror to verify the vehicle.
+                  </p>
+                  <p className="mt-1 text-xs leading-relaxed text-tertiary">
+                    도로 정면을 주시하다가 경보음이 울리면 해당 방향의 좌측·후방·우측 미러를 바라보아 차량을 확인하세요.
                   </p>
                 </div>
 
                 <div className="space-y-2 rounded-[10px] border border-border bg-background/60 p-4 text-[13px] leading-relaxed text-muted-foreground">
                   <div className="font-medium text-foreground">
-                    Instructions ({STUDY_PARAMETERS.part2TrialsPerCondition} trials)
+                    Instructions · 안내 ({STUDY_PARAMETERS.part2TrialsPerCondition} trials · 회)
                   </div>
                   <ul className="list-disc space-y-1 pl-4">
-                    <li>Maintain forward focus between trials.</li>
-                    <li>Glance at Left Wing, Right Wing, or Rear-View mirror on alert onset.</li>
+                    <li>Maintain forward focus between trials. · 시행 사이에는 정면을 주시하세요.</li>
+                    <li>Glance at Left, Right, or Rear mirror on alert onset. · 경보 시 해당 미러를 확인하세요.</li>
                     {(useSimFallback || !isWebcamRunning) && (
                       <li>
-                        Fallback keys:{' '}
-                        <span className="font-mono text-foreground">1</span> Left ·{' '}
-                        <span className="font-mono text-foreground">4</span> Rear ·{' '}
-                        <span className="font-mono text-foreground">3</span> Right (or click mirror).
+                        Fallback keys · 대체 키:{' '}
+                        <span className="font-mono text-foreground">1</span> Left(좌) ·{' '}
+                        <span className="font-mono text-foreground">4</span> Rear(후) ·{' '}
+                        <span className="font-mono text-foreground">3</span> Right(우)
                       </li>
                     )}
                   </ul>
@@ -1523,7 +1742,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
 
                 <div className="flex items-center justify-between gap-3 pt-1">
                   <Button type="button" variant="outline" onClick={onClose} className="h-9 text-sm">
-                    Exit Study
+                    Exit Study · 나가기
                   </Button>
                   <Button
                     type="button"
@@ -1532,7 +1751,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
                     className="h-9 px-5 text-sm font-medium"
                   >
                     <Play size={15} strokeWidth={1.75} />
-                    Start {blindedLabel}
+                    Start {blindedLabel} · 시작
                   </Button>
                 </div>
               </>
@@ -1545,16 +1764,17 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
       {isRunningOnHighway && activePlan && !surveyModalOpen && (
         <div className="pointer-events-none fixed inset-0 flex flex-col justify-between px-4 pt-2.5 pb-4">
           {/* Compact Top Status Bar */}
-          <div className="pointer-events-auto mx-auto flex max-w-5xl flex-wrap items-center justify-center gap-3 rounded-lg border border-border-strong bg-card/92 px-3.5 py-1.5 backdrop-blur-md">
+          <div className="pointer-events-auto relative mx-auto flex max-w-5xl flex-wrap items-center justify-center gap-3 overflow-hidden rounded-lg border border-border-strong bg-card/92 px-3.5 py-1.5 backdrop-blur-md">
             <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums text-muted-foreground">
               <span className="font-semibold text-foreground">{activePlan.participantId}</span>
               <span className="opacity-30">|</span>
               <span className="text-brand">
-                {getBlindedConditionLabel(2, activePlan.conditionOrder)} ({activePlan.conditionOrder}/{conditionOrder.length})
+                {getBlindedConditionLabel(2, activePlan.conditionOrder)} ·{' '}
+                {getBlindedConditionLabelKo(2, activePlan.conditionOrder)} ({activePlan.conditionOrder}/{conditionOrder.length})
               </span>
               <span className="opacity-30">|</span>
               <span>
-                Trial <strong className="text-foreground">{currentTrialIdx + 1}</strong>/{activePlan.trials.length}
+                Trial · 시행 <strong className="text-foreground">{currentTrialIdx + 1}</strong>/{activePlan.trials.length}
               </span>
             </div>
 
@@ -1562,13 +1782,15 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
 
             <div
               className={`text-xs font-medium ${
-                trialSubState === 'AWAITING_RESPONSE' || trialSubState === 'WAITING_FOR_CENTER'
-                  ? 'text-warning'
-                  : trialSubState === 'TRIAL_FEEDBACK'
-                    ? 'text-success'
-                    : trialSubState === 'BLOCK_COUNTDOWN'
-                      ? 'text-brand'
-                      : 'text-foreground'
+                persistentFeedback?.acceptedZone
+                  ? 'text-foreground'
+                  : trialSubState === 'AWAITING_RESPONSE' || trialSubState === 'WAITING_FOR_CENTER'
+                    ? 'text-warning'
+                    : trialSubState === 'TRIAL_FEEDBACK'
+                      ? 'text-success'
+                      : trialSubState === 'BLOCK_COUNTDOWN'
+                        ? 'text-brand'
+                        : 'text-foreground'
               }`}
             >
               {statusBanner}
@@ -1576,7 +1798,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
 
             {lastTrialRtMs !== null && (
               <span className="hidden rounded border border-border bg-secondary/70 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-success md:inline-block">
-                Last {lastTrialRtMs} ms
+                Last · 최근 {lastTrialRtMs} ms
               </span>
             )}
 
@@ -1586,10 +1808,10 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
                 variant="ghost"
                 size="xs"
                 onClick={handleCalibrateCenter}
-                title="Recenter neutral gaze baseline (R)"
+                title="Recenter neutral gaze baseline (R) / 정면 시선 재보정"
                 className="h-6 gap-1 px-2 font-mono text-[10.5px] text-muted-foreground hover:text-foreground"
               >
-                <Crosshair size={11} /> Recenter [R]
+                <Crosshair size={11} /> Recenter [R] · 재보정
               </Button>
             )}
 
@@ -1600,8 +1822,15 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
               onClick={handleRequestPauseExit}
               className="ml-1 h-6 gap-1 px-2 text-[11px] text-muted-foreground hover:text-foreground"
             >
-              <LogOut size={12} /> Exit
+              <LogOut size={12} /> Exit · 종료
             </Button>
+
+            {persistentFeedback?.acceptedZone && persistentFeedback.alarmRemainingMs > 0 && (
+              <AlarmCycleCountdownBar
+                remainingMs={persistentFeedback.alarmRemainingMs}
+                totalMs={persistentFeedback.alarmTotalMs}
+              />
+            )}
           </div>
 
           {/* Compact Highway Webcam PIP (positioned upper-right clear of mirrors) */}
@@ -1638,38 +1867,44 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
           {(useSimFallback || showGazeFallbackPrompt || !isWebcamRunning) && (
             <div className="pointer-events-auto mx-auto flex flex-wrap items-center justify-center gap-2 rounded-[10px] border border-border-strong bg-card/92 px-3 py-2 backdrop-blur-md">
               <span className="font-mono text-[11px] text-muted-foreground">
-                {showGazeFallbackPrompt ? 'Fallback:' : 'Mirror Check:'}
+                {showGazeFallbackPrompt ? 'Fallback · 대체 입력:' : 'Mirror Check · 미러 확인:'}
               </span>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={trialSubState !== 'AWAITING_RESPONSE'}
-                onClick={() => onSimulateGaze('LEFT_MIRROR', true)}
-                className="h-8 font-mono text-xs"
-              >
-                [1] Left
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={trialSubState !== 'AWAITING_RESPONSE'}
-                onClick={() => onSimulateGaze('REAR_MIRROR', true)}
-                className="h-8 font-mono text-xs"
-              >
-                [4] Rear
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={trialSubState !== 'AWAITING_RESPONSE'}
-                onClick={() => onSimulateGaze('RIGHT_MIRROR', true)}
-                className="h-8 font-mono text-xs"
-              >
-                [3] Right
-              </Button>
+              {(
+                [
+                  { zone: 'LEFT_MIRROR' as const, label: '[1] Left · 좌' },
+                  { zone: 'REAR_MIRROR' as const, label: '[4] Rear · 후' },
+                  { zone: 'RIGHT_MIRROR' as const, label: '[3] Right · 우' }
+                ] as const
+              ).map((item) => {
+                const isAccepted = persistentFeedback?.acceptedZone === item.zone;
+                const isFlashing = pressHighlightZone === item.zone;
+                return (
+                  <Button
+                    key={item.zone}
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={
+                      trialSubState !== 'AWAITING_RESPONSE' ||
+                      Boolean(persistentFeedback?.acceptedZone)
+                    }
+                    onClick={() => {
+                      onSimulateGaze(item.zone, true);
+                      processMirrorResponse(item.zone, true);
+                    }}
+                    className={`h-8 font-mono text-xs transition-colors ${
+                      isAccepted
+                        ? 'border-foreground/65 bg-secondary text-foreground opacity-100!'
+                        : isFlashing
+                          ? 'border-brand/60 bg-brand-tint text-foreground'
+                          : ''
+                    }`}
+                  >
+                    {isAccepted && <Check size={12} strokeWidth={2.2} />}
+                    {item.label}
+                  </Button>
+                );
+              })}
             </div>
           )}
         </div>
@@ -1684,10 +1919,13 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
             </div>
             <div className="space-y-1">
               <div className="font-mono text-[11px] uppercase tracking-[0.08em] text-brand">
-                NEUTRAL GAZE CALIBRATION
+                NEUTRAL GAZE CALIBRATION · 정면 시선 보정
               </div>
               <p className="text-sm font-medium text-foreground">
                 Look straight at the crosshair...
+              </p>
+              <p className="text-xs text-muted-foreground">
+                화면 중앙의 십자선(+)을 정면으로 바라봐 주세요...
               </p>
             </div>
           </div>
@@ -1716,6 +1954,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
         initialScoresByCondition={initialScoresMap}
         currentScoresByCondition={currentScoresMap}
         blindedLabels={blindedLabelsMap}
+        blindedLabelsKo={blindedLabelsKoMap}
         stepContextLabel={`System ${surveyCompletedConds.length} of ${conditionOrder.length}`}
         isSubmitting={false}
         onSubmit={handleSurveySubmit}
@@ -1725,9 +1964,9 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
       <Dialog open={isExitConfirmOpen} onOpenChange={setIsExitConfirmOpen}>
         <DialogContent className="z-[10800] sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Study Block Paused</DialogTitle>
+            <DialogTitle>Study Block Paused · 실험 일시 정지</DialogTitle>
             <DialogDescription>
-              Completed blocks and surveys remain saved locally. Choose whether to restart this block cleanly or exit back to the cockpit.
+              Completed blocks and surveys remain saved locally. Choose whether to restart this block or exit back to the cockpit. (완료된 블록과 설문은 저장되어 있습니다. 현재 블록을 다시 시작하거나 종료할 수 있습니다.)
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="gap-2 sm:justify-between">
@@ -1736,14 +1975,14 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
               variant="outline"
               onClick={handleSaveCompletedAndExit}
             >
-              Save Completed &amp; Exit
+              Save &amp; Exit · 저장 후 종료
             </Button>
             <Button
               type="button"
               variant="default"
               onClick={handleRestartCurrentBlock}
             >
-              Restart Current Block
+              Restart Block · 블록 재시작
             </Button>
           </DialogFooter>
         </DialogContent>

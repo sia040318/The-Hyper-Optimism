@@ -14,7 +14,14 @@ import { SpatialAudioEngine } from './audio/SpatialAudioEngine';
 import { CVBridgeService } from './services/CVBridgeService';
 import { CarlaBridgeService } from './services/CarlaBridgeService';
 import { inBrowserVision } from './services/InBrowserVisionService';
-import { GameWindow, GameWindowHandle, TrafficEvent, HUDStats } from './game';
+import {
+  GameWindow,
+  GameWindowHandle,
+  TrafficEvent,
+  HUDStats,
+  PersistentFeedbackState,
+  StudyTrialProgress
+} from './game';
 
 import { ThreatObstacle, ScenarioType, ProxyTarget } from './types/threats';
 import { GazeZone, HeadPose, InBrowserVisionDiagnostics, InputMode } from './types/gaze';
@@ -80,6 +87,10 @@ export const App: React.FC = () => {
   const [studyVisualMode, setStudyVisualMode] = useState<StudyVisualMode>('OFF');
   const [gazeDiagnostics, setGazeDiagnostics] = useState<InBrowserVisionDiagnostics | null>(null);
   const [studyMirrorClicksDisabled, setStudyMirrorClicksDisabled] = useState(false);
+  const [persistentFeedback, setPersistentFeedback] = useState<PersistentFeedbackState | null>(null);
+  const [studyTrialProgress, setStudyTrialProgress] = useState<StudyTrialProgress | null>(null);
+  const [studyControlsAtBottom, setStudyControlsAtBottom] = useState(false);
+  const [mirrorInputNonce, setMirrorInputNonce] = useState<{ zone: GazeZone; seq: number } | null>(null);
   const studyVisualModeRef = useRef<StudyVisualMode>('OFF');
   useEffect(() => {
     studyVisualModeRef.current = studyVisualMode;
@@ -615,6 +626,7 @@ export const App: React.FC = () => {
               driverGaze={currentGaze}
               isSilenced={isSilenced}
               isFullscreenMode={isGameFullscreen}
+              isStudyMode={isStudyHighwayActive}
               hideStudySpoilers={isStudyHighwayActive}
               hideGazeHighlights={
                 studyVisualMode === 'PART1_BLIND_AUDIO' ||
@@ -623,8 +635,16 @@ export const App: React.FC = () => {
               gazeCandidateZone={gazeDiagnostics?.candidateZone}
               gazeDwellProgress={gazeDiagnostics?.dwellProgress ?? 0}
               disableMirrorClicks={studyMirrorClicksDisabled}
+              persistentFeedback={persistentFeedback}
+              studyTrialProgress={studyTrialProgress}
+              studyControlsAtBottom={studyControlsAtBottom}
               onToggleFullscreen={() => setIsGameFullscreen((prev) => !prev)}
-              onSelectGaze={(z) => handleSimulateGaze(z, isStudyHighwayActive, 350)}
+              onSelectGaze={(z) => {
+                handleSimulateGaze(z, isStudyHighwayActive, 350);
+                if (isStudyHighwayActive) {
+                  setMirrorInputNonce((prev) => ({ zone: z, seq: (prev?.seq ?? 0) + 1 }));
+                }
+              }}
             />
           </div>
 
@@ -672,6 +692,10 @@ export const App: React.FC = () => {
           setIsOrchestratorOpen(false);
           setStudyVisualMode('OFF');
           setStudyMirrorClicksDisabled(false);
+          setPersistentFeedback(null);
+          setStudyTrialProgress(null);
+          setStudyControlsAtBottom(false);
+          setMirrorInputNonce(null);
         }}
         initialPasscode={initialQuery.passcode}
         initialParticipantId={initialQuery.pid}
@@ -684,6 +708,10 @@ export const App: React.FC = () => {
         onAudioActiveChange={setIsAudioActive}
         onStudyVisualModeChange={setStudyVisualMode}
         onDisableMirrorClicksChange={setStudyMirrorClicksDisabled}
+        onPersistentFeedbackChange={setPersistentFeedback}
+        onStudyTrialProgressChange={setStudyTrialProgress}
+        onStudyControlsAtBottomChange={setStudyControlsAtBottom}
+        mirrorInputNonce={mirrorInputNonce}
       />
 
       {/* Researcher Analytics & Excel Export Portal */}

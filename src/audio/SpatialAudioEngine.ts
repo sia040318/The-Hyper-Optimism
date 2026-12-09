@@ -853,6 +853,45 @@ export class SpatialAudioEngine {
     } catch { }
   }
 
+  /**
+   * Ultra-short (14 ms) non-tonal tactile UI tick for persistent-alarm input receipt.
+   * Bypasses alertInput, spatial/stereo buses, and never increments beepPulseCount.
+   */
+  public playInputAckTick(): void {
+    if (!this.ctx || !this.masterGain || this.config.isMuted) return;
+    if (!this.transientNoiseBuffer) return;
+    try {
+      const t = this.ctx.currentTime;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.transientNoiseBuffer;
+
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(1800, t);
+      filter.Q.setValueAtTime(2.2, t);
+
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(0.11, t + 0.0015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.014);
+
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.masterGain);
+
+      src.onended = () => {
+        try {
+          src.disconnect();
+          filter.disconnect();
+          gain.disconnect();
+        } catch { }
+      };
+
+      src.start(t);
+      src.stop(t + 0.016);
+    } catch { }
+  }
+
   private startPulseScheduler(skipImmediatePulse = false) {
     this.stopPulseScheduler();
 
