@@ -159,7 +159,7 @@ export const STUDY_PARAMETERS = {
   part1ResponseTimeoutMs: 7000,
 
   /** Brief on-HUD countdown (ms) between blocks */
-  blockIntroCountdownMs: 2000,
+  blockIntroCountdownMs: 2800,
 
   /** Step 0 interactive practice round duration (ms, unlogged) */
   practiceDurationMs: 10000,

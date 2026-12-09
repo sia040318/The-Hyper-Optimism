@@ -46,7 +46,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog';
-import { Check, Crosshair, LogOut, Play } from 'lucide-react';
+import { Check, Crosshair, Eye, EyeOff, LogOut, Play } from 'lucide-react';
 
 export type StudyVisualMode =
   | 'OFF'
@@ -348,7 +348,8 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
       current: currentTrialIdx + 1,
       total: activePlan.trials.length,
       conditionLabel: getBlindedConditionLabel(2, activePlan.conditionOrder),
-      conditionLabelKo: getBlindedConditionLabelKo(2, activePlan.conditionOrder)
+      conditionLabelKo: getBlindedConditionLabelKo(2, activePlan.conditionOrder),
+      gazeMuteEnabled: activePlan.condition === 'GAZE_CONTINGENT_3D'
     });
     onStudyControlsAtBottomChange?.(useSimFallback || showGazeFallbackPrompt || !isWebcamRunning);
   }, [
@@ -607,7 +608,15 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
         }
       });
 
-      setStatusBanner('Alert active — glance at matching mirror · 경보 발생 — 해당 미러를 확인하세요');
+      const isGazeLockBlock = plan.condition === 'GAZE_CONTINGENT_3D';
+      const webcamActive = isWebcamRunningRef.current && !useSimFallbackRef.current;
+      setStatusBanner(
+        isGazeLockBlock
+          ? webcamActive
+            ? 'Alert active — look at mirror to lock & silence · 경보 발생 — 미러를 바라보아 해제'
+            : 'Alert active — select matching mirror to silence · 경보 발생 — 해당 미러를 선택해 해제'
+          : 'Alert active — check matching mirror (3s fixed) · 경보 발생 — 해당 미러 확인 (3초 고정)'
+      );
 
       // Symmetric fallback unlock across ALL conditions so webcam misses never trap Mono/Stereo blocks
       scheduleTimeout(() => {
@@ -1774,6 +1783,19 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
                 {getBlindedConditionLabel(2, activePlan.conditionOrder)} ·{' '}
                 {getBlindedConditionLabelKo(2, activePlan.conditionOrder)} ({activePlan.conditionOrder}/{conditionOrder.length})
               </span>
+              {activePlan.condition === 'GAZE_CONTINGENT_3D' ? (
+                <span className="inline-flex items-center gap-1 rounded-full border border-success/40 bg-success/10 px-2 py-0.5 font-mono text-[10px] font-medium text-success">
+                  <Eye size={11} />
+                  {isWebcamRunning && !useSimFallback
+                    ? 'Gaze Lock ON · 시선 해제'
+                    : 'Auto-Mute ON · 즉시 해제'}
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 rounded-full border border-border-strong bg-secondary px-2 py-0.5 font-mono text-[10px] font-medium text-muted-foreground">
+                  <EyeOff size={11} />
+                  Fixed 3s · 고정 경보
+                </span>
+              )}
               <span className="opacity-30">|</span>
               <span>
                 Trial · 시행 <strong className="text-foreground">{currentTrialIdx + 1}</strong>/{activePlan.trials.length}
@@ -1835,6 +1857,55 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
             )}
           </div>
 
+          {/* Centered Block-Start Mode Intro Card (tells participant if Gaze Lock Auto-Mute is ON or OFF) */}
+          {trialSubState === 'BLOCK_COUNTDOWN' && (
+            <div className="pointer-events-none fixed inset-x-0 top-[30%] z-[15] flex justify-center px-4">
+              <div className="w-full max-w-md space-y-2.5 rounded-[12px] border border-border-strong bg-card/95 px-5 py-4 text-center backdrop-blur-md">
+                <div className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-muted-foreground">
+                  SYSTEM {activePlan.conditionOrder}/{conditionOrder.length} ·{' '}
+                  {getBlindedConditionLabel(2, activePlan.conditionOrder)} ·{' '}
+                  {getBlindedConditionLabelKo(2, activePlan.conditionOrder)}
+                </div>
+
+                {activePlan.condition === 'GAZE_CONTINGENT_3D' ? (
+                  <>
+                    <div className="inline-flex items-center gap-1.5 rounded-full border border-success/40 bg-success/10 px-3 py-1 font-mono text-xs font-semibold text-success">
+                      <Eye size={13} />
+                      {isWebcamRunning && !useSimFallback
+                        ? 'GAZE LOCK AUTO-MUTE ON · 시선 잠금 자동 해제'
+                        : 'AUTO-MUTE ON · 즉시 경보 해제'}
+                    </div>
+                    <p className="text-xs leading-relaxed text-foreground">
+                      {isWebcamRunning && !useSimFallback
+                        ? 'Look at the matching mirror with your eyes to lock & silence the alert immediately.'
+                        : 'Press 1/4/3 or click the matching mirror to silence the alert immediately.'}
+                    </p>
+                    <p className="text-[11.5px] leading-relaxed text-muted-foreground">
+                      {isWebcamRunning && !useSimFallback
+                        ? '경보가 울리면 해당 미러를 눈으로 바라보아 잠금(해제)하면 경보음이 즉시 멈춥니다.'
+                        : '경보가 울리면 1/4/3 키 또는 해당 미러를 클릭해 경보음을 즉시 해제하세요.'}
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <div className="inline-flex items-center gap-1.5 rounded-full border border-border-strong bg-secondary px-3 py-1 font-mono text-xs font-semibold text-foreground">
+                      <EyeOff size={13} />
+                      GAZE AUTO-MUTE OFF · 고정 3초 경보
+                    </div>
+                    <p className="text-xs leading-relaxed text-foreground">
+                      Check the matching mirror (
+                      {isWebcamRunning && !useSimFallback ? 'with your eyes' : 'keys 1/4/3 or click'}
+                      ) — alert stays on for its fixed 3.0s cycle.
+                    </p>
+                    <p className="text-[11.5px] leading-relaxed text-muted-foreground">
+                      해당 미러를 확인하세요 — 응답이 기록되어도 경보음은 3초 동안 유지됩니다.
+                    </p>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Compact Highway Webcam PIP (positioned upper-right clear of mirrors) */}
           {isWebcamRunning && trackingMode === 'WEBCAM' && (
             <div
@@ -1858,7 +1929,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
                     }`}
                   >
                     {visionDiag.fps} FPS ·{' '}
-                    {activePlan.condition === 'GAZE_CONTINGENT_3D' ? currentGaze : 'HEAD TRACK'}
+                    {activePlan.condition === 'GAZE_CONTINGENT_3D' ? currentGaze : 'GAZE LOG'}
                   </div>
                 )}
               </div>

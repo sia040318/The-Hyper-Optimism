@@ -16,6 +16,7 @@ export interface StudyTrialProgress {
   total: number;
   conditionLabel: string;
   conditionLabelKo: string;
+  gazeMuteEnabled: boolean;
 }
 
 export type StudyCondition = '3D_HRTF' | 'STEREO_BASELINE';
