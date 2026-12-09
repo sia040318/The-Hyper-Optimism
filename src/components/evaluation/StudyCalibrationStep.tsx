@@ -208,9 +208,13 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
                   Next Free ID · 다음 ID
                 </Button>
               </div>
-              {!pidValid && (
+              {!pidValid ? (
                 <p className="text-xs text-danger">
                   Format must be P_00 through P_999 (or type a number such as 11). / P_00~P_999 형식 또는 숫자를 입력하세요.
+                </p>
+              ) : (
+                <p className="text-[11px] text-tertiary">
+                  Multi-laptop runs: use separate ID blocks per laptop (e.g. P_101+, P_201+, P_301+) · 여러 노트북 동시 진행 시 기기별 ID 대역을 분리하세요.
                 </p>
               )}
             </div>

@@ -1385,7 +1385,9 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
     calibratedForPidRef.current = null;
     setIsCalibratingCrosshair(false);
 
-    const nextPid = suggestNextParticipantId();
+    const nextPid = suggestNextParticipantId(
+      sessionBundleRef.current?.participant_id || normalizedPid
+    );
     setParticipantId(nextPid);
     setSessionBundle(null);
     sessionBundleRef.current = null;
@@ -1630,7 +1632,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
           onNormalizeParticipantId={() => setParticipantId((p) => normalizeParticipantId(p))}
           existingSession={existingLocalSession}
           onResumeExistingSession={handleResumeExistingSession}
-          onSuggestNextId={() => setParticipantId(suggestNextParticipantId())}
+          onSuggestNextId={() => setParticipantId(suggestNextParticipantId(normalizedPid))}
           studyPasscode={studyPasscode}
           onStudyPasscodeChange={setStudyPasscode}
           conditionOrder={conditionOrder}

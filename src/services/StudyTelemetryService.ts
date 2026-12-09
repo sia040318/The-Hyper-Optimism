@@ -127,22 +127,44 @@ export function hasLocalSession(participantId: string): boolean {
 }
 
 /**
- * Suggests the next unused Participant ID (P_01..P_999) based on local browser sessions,
- * ignoring synthetic P_00 self-test sessions.
+ * Suggests the next unused Participant ID (P_01..P_999) based on local browser sessions
+ * and an optional current Participant ID so multi-laptop blocks (e.g. P_101+, P_201+)
+ * keep incrementing within their assigned range instead of resetting to P_01.
  */
-export function suggestNextParticipantId(): string {
+export function suggestNextParticipantId(currentPid?: string): string {
   const usedNums = new Set<number>();
+  let maxLocalNum = 0;
   loadAllLocalSessions().forEach((s) => {
     const m = s.participant_id.match(/^P_(\d{2,3})$/);
     if (m) {
       const n = parseInt(m[1], 10);
-      if (n >= 1) usedNums.add(n);
+      if (n >= 1) {
+        usedNums.add(n);
+        if (n > maxLocalNum) maxLocalNum = n;
+      }
     }
   });
-  let candidate = 1;
+
+  let currentNum = 0;
+  if (currentPid) {
+    const cm = currentPid.trim().toUpperCase().match(/^P_(\d{2,3})$/);
+    if (cm) {
+      const parsed = parseInt(cm[1], 10);
+      if (parsed >= 1) currentNum = parsed;
+    }
+  }
+
+  let candidate =
+    currentNum >= 1
+      ? Math.max(maxLocalNum, currentNum) + 1
+      : maxLocalNum > 0
+        ? maxLocalNum + 1
+        : 1;
+
   while (usedNums.has(candidate) && candidate < 999) {
     candidate += 1;
   }
+  if (candidate > 999) candidate = 999;
   return candidate < 100 ? `P_${String(candidate).padStart(2, '0')}` : `P_${candidate}`;
 }
 
