@@ -399,7 +399,7 @@ export const GameWindow = forwardRef<GameWindowHandle, GameWindowProps>(
               >
                 {isPersistentAccepted ? (
                   <>
-                    <Check size={10} /> LOGGED · 기록됨
+                    <Check size={10} /> LOCKED · 잠금됨
                   </>
                 ) : isFocused && (isAlert || isSilenced) ? (
                   <>
@@ -739,7 +739,7 @@ export const GameWindow = forwardRef<GameWindowHandle, GameWindowProps>(
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1 rounded border border-border bg-secondary px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-                    <EyeOff size={10} /> FIXED 3s
+                    <EyeOff size={10} /> KEYS 1/4/3 · 3s
                   </span>
                 )
               )}

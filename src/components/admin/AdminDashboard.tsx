@@ -114,8 +114,10 @@ function computeSessionQuickStats(s: StudySessionBundle): {
   if (trials.length === 0) {
     return { accuracyPct: null, meanRtMs: null };
   }
-  const correct = trials.filter((t) => t.is_correct).length;
-  const accuracyPct = Math.round((correct / trials.length) * 1000) / 10;
+  const firstTryCorrect = trials.filter(
+    (t) => t.is_correct && (t.wrong_attempts_count ?? 0) === 0
+  ).length;
+  const accuracyPct = Math.round((firstTryCorrect / trials.length) * 1000) / 10;
   const rts = trials
     .map((t) => t.confirmed_rt_ms)
     .filter((v): v is number => typeof v === 'number' && v >= 0);
@@ -1264,7 +1266,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
                 Participant ID
               </option>
               <option value="ACCURACY" className="bg-popover text-foreground">
-                Correctness %
+                1st-Try %
               </option>
               <option value="RT" className="bg-popover text-foreground">
                 Mean RT
@@ -1996,7 +1998,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
                             sortBy === 'ACCURACY' ? 'text-brand' : ''
                           }`}
                         >
-                          Correct % <ArrowUpDown size={10} />
+                          1st-Try % <ArrowUpDown size={10} />
                         </button>
                       </th>
                       <th className="px-2.5 py-2 font-medium">

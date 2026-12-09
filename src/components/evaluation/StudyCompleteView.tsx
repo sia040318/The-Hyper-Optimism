@@ -18,12 +18,15 @@ import { medianOf } from '../../utils/studyStats';
 import { Button } from '@/components/ui/button';
 import {
   AlertTriangle,
+  Check,
   Cloud,
   CloudOff,
   Download,
   FileSpreadsheet,
   RefreshCw,
-  UserPlus
+  RotateCcw,
+  UserPlus,
+  X
 } from 'lucide-react';
 
 interface StudyCompleteViewProps {
@@ -69,6 +72,9 @@ export const StudyCompleteView: React.FC<StudyCompleteViewProps> = ({
   const overallFirstGlancePct =
     totalTrials > 0 ? Math.round((firstGlanceCount / totalTrials) * 1000) / 10 : 0;
   const totalTimeouts = part2Trials.filter((t) => t.response_zone === 'TIMEOUT').length;
+  const totalWrongFinal = part2Trials.filter(
+    (t) => !t.is_correct && t.response_zone !== 'TIMEOUT'
+  ).length;
   const totalWrongChecks = part2Trials.reduce((sum, t) => sum + (t.wrong_attempts_count ?? 0), 0);
   const allRts = part2Trials
     .map((t) => t.confirmed_rt_ms)
@@ -233,33 +239,33 @@ export const StudyCompleteView: React.FC<StudyCompleteViewProps> = ({
             <div className="grid grid-cols-2 divide-y divide-border overflow-hidden rounded-[10px] border border-border bg-background/50 sm:grid-cols-4 sm:divide-x sm:divide-y-0">
               <div className="p-4">
                 <div className="font-mono text-[10px] uppercase tracking-[0.06em] text-muted-foreground">
-                  Correctness · 정답률
+                  1st-Try Correct · 첫 시도 정답률
                 </div>
                 <div
                   className={`mt-1 font-mono text-2xl font-semibold tabular-nums ${
-                    overallAccuracyPct >= 85
+                    overallFirstGlancePct >= 80
                       ? 'text-success'
-                      : overallAccuracyPct >= 65
+                      : overallFirstGlancePct >= 55
                         ? 'text-brand'
                         : 'text-warning'
                   }`}
                 >
-                  {overallAccuracyPct}%
+                  {overallFirstGlancePct}%
                 </div>
                 <div className="mt-1 font-mono text-[11px] tabular-nums text-tertiary">
-                  {correctTrials}/{totalTrials} · {totalTimeouts} timeout
+                  {firstGlanceCount}/{totalTrials} clean · {totalWrongChecks} wrong
                 </div>
               </div>
 
               <div className="p-4">
                 <div className="font-mono text-[10px] uppercase tracking-[0.06em] text-muted-foreground">
-                  1st-Glance · 첫 시선
+                  Resolved · 시간 내 확인
                 </div>
                 <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-foreground">
-                  {overallFirstGlancePct}%
+                  {overallAccuracyPct}%
                 </div>
                 <div className="mt-1 font-mono text-[11px] tabular-nums text-tertiary">
-                  {firstGlanceCount}/{totalTrials} · {totalWrongChecks} wrong
+                  {correctTrials}/{totalTrials} · {totalWrongFinal} miss · {totalTimeouts} T/O
                 </div>
               </div>
 
@@ -341,6 +347,15 @@ export const StudyCompleteView: React.FC<StudyCompleteViewProps> = ({
                 : 0;
               const wrongChecks = trials.reduce((sum, t) => sum + (t.wrong_attempts_count ?? 0), 0);
               const timeouts = trials.filter((t) => t.response_zone === 'TIMEOUT').length;
+              const retriedHits = trials.filter(
+                (t) => t.is_correct && (t.wrong_attempts_count ?? 0) > 0
+              ).length;
+              const answeredCount = trials.length - timeouts;
+              const answeredPct = trials.length
+                ? Math.round((answeredCount / trials.length) * 1000) / 10
+                : 0;
+              const showResolvedMetric = cond === 'GAZE_CONTINGENT_3D' || retriedHits > 0;
+              const orderedTrials = [...trials].sort((a, b) => a.trial_index - b.trial_index);
               const lrRev = trials.filter((t) => t.is_left_right_reversal).length;
               const condOrder = trials[0]?.condition_order ?? idx + 1;
               const meta = CONDITION_META[cond];
@@ -359,42 +374,78 @@ export const StudyCompleteView: React.FC<StudyCompleteViewProps> = ({
                     </span>
                   </div>
 
-                  {/* Primary Accuracy & 1st-Glance Row */}
+                  {/* Primary 1st-Try & Secondary Resolution Row */}
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <div className="font-mono text-[9.5px] uppercase text-tertiary">
-                        Correctness · 정답률
+                        1st-Try Correct · 첫 시도
                       </div>
                       <div
                         className="mt-0.5 font-mono text-2xl font-semibold tabular-nums"
                         style={{ color: meta.accentColor }}
                       >
-                        {accPct}%
-                      </div>
-                      <div className="font-mono text-[10.5px] tabular-nums text-tertiary">
-                        {correctCount}/{trials.length} trials
-                      </div>
-                    </div>
-                    <div>
-                      <div className="font-mono text-[9.5px] uppercase text-tertiary">
-                        1st-Glance · 첫 시선
-                      </div>
-                      <div className="mt-0.5 font-mono text-2xl font-semibold tabular-nums text-foreground">
                         {firstGlanceAcc}%
                       </div>
                       <div className="font-mono text-[10.5px] tabular-nums text-tertiary">
                         {firstGlanceOk}/{trials.length} clean
                       </div>
                     </div>
+                    <div>
+                      <div className="font-mono text-[9.5px] uppercase text-tertiary">
+                        {showResolvedMetric ? 'Resolved · 확인률' : 'Answered · 응답률'}
+                      </div>
+                      <div className="mt-0.5 font-mono text-2xl font-semibold tabular-nums text-foreground">
+                        {showResolvedMetric ? accPct : answeredPct}%
+                      </div>
+                      <div className="font-mono text-[10.5px] tabular-nums text-tertiary">
+                        {showResolvedMetric
+                          ? `${correctCount}/${trials.length} (${retriedHits} retry)`
+                          : `${answeredCount}/${trials.length} locked`}
+                      </div>
+                    </div>
                   </div>
 
-                  {/* Hairline Correctness Bar */}
+                  {/* Hairline 1st-Try Accuracy Bar */}
                   <div className="h-[3px] w-full overflow-hidden rounded-full bg-border">
                     <div
                       className="h-full"
-                      style={{ width: `${accPct}%`, backgroundColor: meta.accentColor }}
+                      style={{ width: `${firstGlanceAcc}%`, backgroundColor: meta.accentColor }}
                     />
                   </div>
+
+                  {/* Per-Trial Outcome Strip */}
+                  {orderedTrials.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1">
+                      {orderedTrials.map((t) => {
+                        const isClean = t.is_correct && (t.wrong_attempts_count ?? 0) === 0;
+                        const isRetried = t.is_correct && (t.wrong_attempts_count ?? 0) > 0;
+                        const badgeClass = isClean
+                          ? 'border-success/40 bg-success/10 text-success'
+                          : isRetried
+                            ? 'border-warning/40 bg-warning/10 text-warning'
+                            : 'border-danger/40 bg-danger/10 text-danger';
+                        const tooltip = `T${t.trial_index}: Target ${t.target_zone} → ${t.response_zone}${
+                          t.confirmed_rt_ms !== null ? ` (${t.confirmed_rt_ms} ms)` : ''
+                        }${t.wrong_attempts_count ? ` · ${t.wrong_attempts_count} wrong` : ''}`;
+                        return (
+                          <span
+                            key={t.trial_index}
+                            title={tooltip}
+                            className={`inline-flex items-center gap-0.5 rounded border px-1 py-0.5 font-mono text-[9.5px] tabular-nums ${badgeClass}`}
+                          >
+                            <span>T{t.trial_index}</span>
+                            {isClean ? (
+                              <Check size={9} strokeWidth={2.2} />
+                            ) : isRetried ? (
+                              <RotateCcw size={9} strokeWidth={2.2} />
+                            ) : (
+                              <X size={9} strokeWidth={2.2} />
+                            )}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  )}
 
                   {/* Tabular Breakdown Rows */}
                   <div className="divide-y divide-border border-t border-border pt-1 font-mono text-[11px] tabular-nums">
