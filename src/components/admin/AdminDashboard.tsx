@@ -35,6 +35,8 @@ import {
   DialogTitle
 } from '@/components/ui/dialog';
 import {
+  ArrowUpDown,
+  Calendar,
   CheckCircle2,
   CloudUpload,
   Download,
@@ -45,6 +47,8 @@ import {
   HardDrive,
   LogOut,
   RefreshCw,
+  RotateCcw,
+  Search,
   ShieldAlert,
   Upload,
   X
@@ -82,6 +86,44 @@ const CHART_BAR_COLOR: Record<StudyConditionType, string> = {
 
 const MIRROR_ZONES_ORDER = ['LEFT_MIRROR', 'RIGHT_MIRROR', 'REAR_MIRROR'] as const;
 
+type DatePreset = 'ALL' | 'TODAY' | 'CUSTOM';
+type SortField = 'DATE' | 'PID' | 'ACCURACY' | 'RT' | 'TRIALS';
+
+function toLocalDateTimeInputValue(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function getSessionTimestampMs(s: StudySessionBundle): number {
+  const raw = s.updated_at || s.created_at;
+  if (!raw) return 0;
+  const parsed = Date.parse(raw);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function parseParticipantSortNum(pid: string): number {
+  const m = pid.match(/\d+/);
+  return m ? parseInt(m[0], 10) : Number.MAX_SAFE_INTEGER;
+}
+
+function computeSessionQuickStats(s: StudySessionBundle): {
+  accuracyPct: number | null;
+  meanRtMs: number | null;
+} {
+  const trials = s.trials || [];
+  if (trials.length === 0) {
+    return { accuracyPct: null, meanRtMs: null };
+  }
+  const correct = trials.filter((t) => t.is_correct).length;
+  const accuracyPct = Math.round((correct / trials.length) * 1000) / 10;
+  const rts = trials
+    .map((t) => t.confirmed_rt_ms)
+    .filter((v): v is number => typeof v === 'number' && v >= 0);
+  const meanRtMs =
+    rts.length > 0 ? Math.round(rts.reduce((a, b) => a + b, 0) / rts.length) : null;
+  return { accuracyPct, meanRtMs };
+}
+
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose }) => {
   const [passwordInput, setPasswordInput] = useState('');
   const [authPassword, setAuthPassword] = useState<string | null>(() => {
@@ -100,6 +142,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
   const [includeLocalFallback, setIncludeLocalFallback] = useState(() => loadAllLocalSessions().length > 0);
   const [excludeTestRuns, setExcludeTestRuns] = useState(true);
   const [cohortFilter, setCohortFilter] = useState<'ALL' | 'V1' | 'V2'>('ALL');
+  const [datePreset, setDatePreset] = useState<DatePreset>('ALL');
+  const [fromDateTime, setFromDateTime] = useState('');
+  const [toDateTime, setToDateTime] = useState('');
+  const [completedOnly, setCompletedOnly] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortBy, setSortBy] = useState<SortField>('DATE');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [isLoadingData, setIsLoadingData] = useState(false);
   const [dataError, setDataError] = useState<string | null>(null);
   const [localRefreshTick, setLocalRefreshTick] = useState(0);
@@ -250,7 +299,27 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
     [mergedAllSessions]
   );
 
-  const displaySessions = useMemo(
+  const hasActiveDatasetFilters =
+    datePreset !== 'ALL' || completedOnly || searchQuery.trim() !== '';
+
+  const resetDatasetFilters = () => {
+    setDatePreset('ALL');
+    setFromDateTime('');
+    setToDateTime('');
+    setCompletedOnly(false);
+    setSearchQuery('');
+  };
+
+  const handleToggleColumnSort = (field: SortField) => {
+    if (sortBy === field) {
+      setSortDir((d) => (d === 'desc' ? 'asc' : 'desc'));
+    } else {
+      setSortBy(field);
+      setSortDir(field === 'PID' || field === 'RT' ? 'asc' : 'desc');
+    }
+  };
+
+  const baseCohortSessions = useMemo(
     () =>
       mergedAllSessions.filter((s) => {
         if (excludeTestRuns && s.participant_id === 'P_00') return false;
@@ -261,6 +330,89 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
         return true;
       }),
     [mergedAllSessions, excludeTestRuns, cohortFilter]
+  );
+
+  const displaySessions = useMemo(() => {
+    const now = new Date();
+    const startOfTodayMs = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate(),
+      0,
+      0,
+      0,
+      0
+    ).getTime();
+    const fromMs = fromDateTime ? new Date(fromDateTime).getTime() : null;
+    const toMs = toDateTime ? new Date(toDateTime).getTime() : null;
+    const q = searchQuery.trim().toLowerCase();
+
+    const filtered = baseCohortSessions.filter((s) => {
+      if (completedOnly) {
+        const isDone =
+          s.study_version === 'v2_unified'
+            ? Boolean(s.part2_completed)
+            : Boolean(s.part1_completed || s.part2_completed);
+        if (!isDone) return false;
+      }
+
+      if (q) {
+        const pidMatch = s.participant_id.toLowerCase().includes(q);
+        const modeMatch = (s.hardware_info?.input_mode || '').toLowerCase().includes(q);
+        const sourceMatch = (s.source || '').toLowerCase().includes(q);
+        if (!pidMatch && !modeMatch && !sourceMatch) return false;
+      }
+
+      if (datePreset === 'TODAY') {
+        const ts = getSessionTimestampMs(s);
+        if (ts < startOfTodayMs) return false;
+      } else if (datePreset === 'CUSTOM') {
+        const ts = getSessionTimestampMs(s);
+        if (fromMs !== null && Number.isFinite(fromMs) && ts < fromMs) return false;
+        if (toMs !== null && Number.isFinite(toMs) && ts > toMs) return false;
+      }
+
+      return true;
+    });
+
+    const dirMult = sortDir === 'asc' ? 1 : -1;
+    return [...filtered].sort((a, b) => {
+      if (sortBy === 'DATE') {
+        const diff = getSessionTimestampMs(a) - getSessionTimestampMs(b);
+        if (diff !== 0) return diff * dirMult;
+      } else if (sortBy === 'PID') {
+        const numDiff =
+          parseParticipantSortNum(a.participant_id) - parseParticipantSortNum(b.participant_id);
+        if (numDiff !== 0) return numDiff * dirMult;
+        return a.participant_id.localeCompare(b.participant_id) * dirMult;
+      } else if (sortBy === 'ACCURACY') {
+        const aAcc = computeSessionQuickStats(a).accuracyPct ?? -1;
+        const bAcc = computeSessionQuickStats(b).accuracyPct ?? -1;
+        if (aAcc !== bAcc) return (aAcc - bAcc) * dirMult;
+      } else if (sortBy === 'RT') {
+        const aRt = computeSessionQuickStats(a).meanRtMs ?? Number.POSITIVE_INFINITY;
+        const bRt = computeSessionQuickStats(b).meanRtMs ?? Number.POSITIVE_INFINITY;
+        if (aRt !== bRt) return (aRt - bRt) * dirMult;
+      } else if (sortBy === 'TRIALS') {
+        const diff = (a.trials?.length || 0) - (b.trials?.length || 0);
+        if (diff !== 0) return diff * dirMult;
+      }
+      return a.participant_id.localeCompare(b.participant_id) * dirMult;
+    });
+  }, [
+    baseCohortSessions,
+    completedOnly,
+    searchQuery,
+    datePreset,
+    fromDateTime,
+    toDateTime,
+    sortBy,
+    sortDir
+  ]);
+
+  const filteredByNewFiltersCount = Math.max(
+    0,
+    baseCohortSessions.length - displaySessions.length
   );
 
   const unsyncedSessions = useMemo(
@@ -728,7 +880,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
         <p className="text-sm leading-relaxed text-muted-foreground">
           Run a participant evaluation, toggle <strong className="text-foreground">Include Local</strong>, or import <code className="font-mono text-xs text-foreground">.json</code> backups to compute charts, paired t-tests, and Excel workbooks.
         </p>
-        <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
           <Button
             type="button"
             variant="outline"
@@ -738,6 +890,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
           >
             <Upload size={13} /> Import JSON Backups
           </Button>
+          {hasActiveDatasetFilters && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={resetDatasetFilters}
+              className="h-8 border-brand-border text-xs text-brand"
+            >
+              <RotateCcw size={13} /> Reset Filters ({filteredByNewFiltersCount} hidden)
+            </Button>
+          )}
           {hiddenTestCount > 0 && excludeTestRuns && (
             <Button
               type="button"
@@ -985,6 +1148,157 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
         </div>
       </div>
 
+      {/* Tier 3: Global Dataset Date Cutoff, Search & Sorting Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-border bg-card/25 px-5 py-2 sm:px-6">
+        <div className="flex flex-wrap items-center gap-2">
+          <Calendar size={13} className="text-tertiary" />
+          <div className="inline-flex h-7 items-center rounded-full border border-border bg-background/60 p-0.5 font-mono text-[10.5px]">
+            {(
+              [
+                { id: 'ALL' as const, label: 'All Dates' },
+                { id: 'TODAY' as const, label: 'Today' },
+                { id: 'CUSTOM' as const, label: 'Custom' }
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => {
+                  setDatePreset(opt.id);
+                  if (opt.id === 'CUSTOM' && !fromDateTime) {
+                    const todayStart = new Date();
+                    todayStart.setHours(0, 0, 0, 0);
+                    setFromDateTime(toLocalDateTimeInputValue(todayStart));
+                  }
+                }}
+                className={`cursor-pointer rounded-full px-2.5 py-0.5 transition-colors ${
+                  datePreset === opt.id
+                    ? 'bg-secondary text-foreground'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            onClick={() => {
+              setDatePreset('CUSTOM');
+              setFromDateTime(toLocalDateTimeInputValue(new Date()));
+              setToDateTime('');
+            }}
+            title="Hide all pilot/test runs recorded before right now"
+            className="h-7 border-border bg-background/60 font-mono text-[10.5px] text-muted-foreground hover:text-foreground"
+          >
+            Cutoff: Now
+          </Button>
+
+          {datePreset === 'CUSTOM' && (
+            <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10.5px]">
+              <span className="text-tertiary">From</span>
+              <input
+                type="datetime-local"
+                aria-label="Filter sessions from date and time"
+                value={fromDateTime}
+                onChange={(e) => setFromDateTime(e.target.value)}
+                className="h-7 rounded-md border border-border bg-background px-2 font-mono text-[11px] text-foreground focus:border-brand focus:outline-none"
+              />
+              <span className="text-tertiary">To</span>
+              <input
+                type="datetime-local"
+                aria-label="Filter sessions to date and time"
+                value={toDateTime}
+                onChange={(e) => setToDateTime(e.target.value)}
+                className="h-7 rounded-md border border-border bg-background px-2 font-mono text-[11px] text-foreground focus:border-brand focus:outline-none"
+              />
+            </div>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={completedOnly}
+            onClick={() => setCompletedOnly((v) => !v)}
+            className={`inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 font-mono text-[11px] transition-colors ${
+              completedOnly
+                ? 'border-border-strong bg-secondary text-foreground'
+                : 'border-border bg-transparent text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            <span className={`size-1.5 rounded-full ${completedOnly ? 'bg-success' : 'bg-tertiary'}`} />
+            <span>Completed Only</span>
+          </button>
+
+          <div className="relative flex items-center">
+            <Search size={12} className="pointer-events-none absolute left-2.5 text-tertiary" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search PID..."
+              aria-label="Search participant ID"
+              className="h-7 w-28 rounded-md border border-border bg-background pr-2 pl-7 font-mono text-[11px] text-foreground placeholder:text-tertiary focus:border-brand focus:outline-none sm:w-36"
+            />
+          </div>
+
+          <div className="inline-flex h-7 items-center overflow-hidden rounded-md border border-border bg-background/60">
+            <span className="px-2 font-mono text-[10px] uppercase tracking-[0.04em] text-tertiary">
+              Sort
+            </span>
+            <select
+              aria-label="Sort sessions by"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as SortField)}
+              className="h-full cursor-pointer bg-transparent pr-1 font-mono text-[11px] text-foreground focus:outline-none"
+            >
+              <option value="DATE" className="bg-popover text-foreground">
+                Date
+              </option>
+              <option value="PID" className="bg-popover text-foreground">
+                Participant ID
+              </option>
+              <option value="ACCURACY" className="bg-popover text-foreground">
+                Correctness %
+              </option>
+              <option value="RT" className="bg-popover text-foreground">
+                Mean RT
+              </option>
+              <option value="TRIALS" className="bg-popover text-foreground">
+                Trials
+              </option>
+            </select>
+            <button
+              type="button"
+              onClick={() => setSortDir((d) => (d === 'desc' ? 'asc' : 'desc'))}
+              title={`Order: ${sortDir === 'desc' ? 'Descending (Newest/Highest first)' : 'Ascending (Oldest/Lowest first)'}`}
+              className="inline-flex h-full cursor-pointer items-center gap-1 border-l border-border px-2 font-mono text-[10.5px] text-muted-foreground hover:bg-secondary hover:text-foreground"
+            >
+              <ArrowUpDown size={11} />
+              {sortDir.toUpperCase()}
+            </button>
+          </div>
+
+          {hasActiveDatasetFilters && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              onClick={resetDatasetFilters}
+              className="h-7 gap-1 px-2 font-mono text-[10.5px] text-brand hover:text-foreground"
+            >
+              <RotateCcw size={11} />
+              Reset ({displaySessions.length}/{baseCohortSessions.length})
+            </Button>
+          )}
+        </div>
+      </div>
+
       {/* Main Content */}
       <div className="flex-1 overflow-y-auto px-5 py-6 sm:px-6">
         <div className="mx-auto max-w-6xl space-y-6">
@@ -1013,7 +1327,24 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
             </div>
           )}
 
-          {displaySessions.length === 0 && hiddenTestCount > 0 && (
+          {displaySessions.length === 0 && filteredByNewFiltersCount > 0 && (
+            <div className="flex flex-col justify-between gap-3 rounded-md border border-brand-border bg-brand-tint px-4 py-3 text-xs sm:flex-row sm:items-center">
+              <span className="text-foreground">
+                No sessions match the active date/search filters (<strong className="font-mono">{filteredByNewFiltersCount}</strong> hidden).
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                onClick={resetDatasetFilters}
+                className="border-brand-border bg-card text-foreground"
+              >
+                <RotateCcw size={12} /> Reset Filters
+              </Button>
+            </div>
+          )}
+
+          {displaySessions.length === 0 && filteredByNewFiltersCount === 0 && hiddenTestCount > 0 && (
             <div className="flex flex-col justify-between gap-3 rounded-md border border-warning/35 bg-warning/10 px-4 py-3 text-xs sm:flex-row sm:items-center">
               <span className="text-foreground">
                 No live participants shown — <strong className="font-mono">{hiddenTestCount}</strong> synthetic self-test run (<code className="font-mono">P_00</code>) is hidden by <strong className="text-foreground">Exclude P_00</strong>.
@@ -1622,30 +1953,104 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
           {/* TAB 4: PARTICIPANT SESSIONS TABLE */}
           {activeTab === 'SESSIONS' && (
             <div className="rounded-[10px] border border-border bg-card p-5">
-              <div className="mb-3 border-b border-border pb-2.5 font-mono text-[10.5px] uppercase tracking-[0.06em] text-muted-foreground">
-                Recorded Participant Sessions
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2.5 font-mono text-[10.5px] uppercase tracking-[0.06em] text-muted-foreground">
+                <span>Recorded Participant Sessions ({displaySessions.length})</span>
+                <span className="text-tertiary">
+                  Sorted by {sortBy} ({sortDir.toUpperCase()})
+                </span>
               </div>
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[840px] border-collapse text-xs">
+                <table className="w-full min-w-[960px] border-collapse text-xs">
                   <thead>
                     <tr className="border-b border-border text-left font-mono text-[10.5px] uppercase tracking-[0.04em] text-muted-foreground">
-                      <th className="px-2.5 py-2 font-medium">Participant</th>
+                      <th className="px-2.5 py-2 font-medium">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleColumnSort('PID')}
+                          className={`inline-flex cursor-pointer items-center gap-1 hover:text-foreground ${
+                            sortBy === 'PID' ? 'text-brand' : ''
+                          }`}
+                        >
+                          Participant <ArrowUpDown size={10} />
+                        </button>
+                      </th>
                       <th className="px-2.5 py-2 font-medium">Source</th>
                       <th className="px-2.5 py-2 font-medium">Part 1</th>
                       <th className="px-2.5 py-2 font-medium">Part 2</th>
-                      <th className="px-2.5 py-2 font-medium">Trials</th>
+                      <th className="px-2.5 py-2 font-medium">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleColumnSort('TRIALS')}
+                          className={`inline-flex cursor-pointer items-center gap-1 hover:text-foreground ${
+                            sortBy === 'TRIALS' ? 'text-brand' : ''
+                          }`}
+                        >
+                          Trials <ArrowUpDown size={10} />
+                        </button>
+                      </th>
+                      <th className="px-2.5 py-2 font-medium">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleColumnSort('ACCURACY')}
+                          className={`inline-flex cursor-pointer items-center gap-1 hover:text-foreground ${
+                            sortBy === 'ACCURACY' ? 'text-brand' : ''
+                          }`}
+                        >
+                          Correct % <ArrowUpDown size={10} />
+                        </button>
+                      </th>
+                      <th className="px-2.5 py-2 font-medium">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleColumnSort('RT')}
+                          className={`inline-flex cursor-pointer items-center gap-1 hover:text-foreground ${
+                            sortBy === 'RT' ? 'text-brand' : ''
+                          }`}
+                        >
+                          Mean RT <ArrowUpDown size={10} />
+                        </button>
+                      </th>
                       <th className="px-2.5 py-2 font-medium">Reviews</th>
                       <th className="px-2.5 py-2 font-medium">Tracking Health</th>
-                      <th className="px-2.5 py-2 font-medium">Updated</th>
+                      <th className="px-2.5 py-2 font-medium">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleColumnSort('DATE')}
+                          className={`inline-flex cursor-pointer items-center gap-1 hover:text-foreground ${
+                            sortBy === 'DATE' ? 'text-brand' : ''
+                          }`}
+                        >
+                          Updated <ArrowUpDown size={10} />
+                        </button>
+                      </th>
                       <th className="px-2.5 py-2 font-medium">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
                     {displaySessions.length === 0 && (
                       <tr>
-                        <td colSpan={9} className="px-4 py-8 text-center text-muted-foreground">
-                          No participant sessions found. Run a study via{' '}
-                          <code className="font-mono text-foreground">?study=KNU2026&amp;pid=P_01</code> or import JSON backups above.
+                        <td colSpan={11} className="px-4 py-8 text-center text-muted-foreground">
+                          {hasActiveDatasetFilters ? (
+                            <div className="flex flex-col items-center gap-2">
+                              <span>
+                                No participant sessions match the active date/search filters ({filteredByNewFiltersCount} hidden).
+                              </span>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="xs"
+                                onClick={resetDatasetFilters}
+                                className="h-7 text-xs"
+                              >
+                                <RotateCcw size={12} /> Reset Filters
+                              </Button>
+                            </div>
+                          ) : (
+                            <>
+                              No participant sessions found. Run a study via{' '}
+                              <code className="font-mono text-foreground">?study=KNU2026&amp;pid=P_01</code> or import JSON backups above.
+                            </>
+                          )}
                         </td>
                       </tr>
                     )}
@@ -1663,6 +2068,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
                       );
                       const surveysLen = s.surveys?.length || 0;
                       const isCloud = s.source === 'AWS_CLOUD';
+                      const quick = computeSessionQuickStats(s);
 
                       return (
                         <tr
@@ -1718,6 +2124,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
                             )}
                           </td>
                           <td className="px-2.5 py-2.5 font-mono tabular-nums">{s.trials?.length || 0}</td>
+                          <td className="px-2.5 py-2.5 font-mono tabular-nums">
+                            {quick.accuracyPct !== null ? (
+                              <span
+                                className={
+                                  quick.accuracyPct >= 85
+                                    ? 'text-success'
+                                    : quick.accuracyPct >= 65
+                                      ? 'text-foreground'
+                                      : 'text-warning'
+                                }
+                              >
+                                {quick.accuracyPct}%
+                              </span>
+                            ) : (
+                              <span className="text-tertiary">—</span>
+                            )}
+                          </td>
+                          <td className="px-2.5 py-2.5 font-mono tabular-nums text-foreground">
+                            {quick.meanRtMs !== null ? `${quick.meanRtMs} ms` : '—'}
+                          </td>
                           <td className="px-2.5 py-2.5 font-mono tabular-nums">
                             <span className={surveysLen > 0 ? 'text-success' : 'text-muted-foreground'}>
                               {surveysLen}
