@@ -1896,24 +1896,7 @@ export class GameEngine {
       this.playerX = LANE_CENTERS[1];
       this.playerTargetX = LANE_CENTERS[1];
       this.playerLateralVelocity = 0;
-      // Deterministic distant ambient cruisers ahead in outer lanes so Left/Right/Rear mirror zones stay clear for study hazards
-      const ambAheadRight = this.createTrafficCar(3, -44, 'sedan', 'cruiser', this.playerSpeed + 2.2);
-      ambAheadRight.id = 'amb_study_1';
-      ambAheadRight.name = 'Ambient Cruiser Ahead (Lane 4)';
-      ambAheadRight.isAcknowledged = true;
-      this.trafficCars.push(ambAheadRight);
-
-      const ambAheadLeft = this.createTrafficCar(0, -82, 'suv', 'cruiser', this.playerSpeed - 1.4);
-      ambAheadLeft.id = 'amb_study_2';
-      ambAheadLeft.name = 'Ambient Cruiser Ahead (Lane 1)';
-      ambAheadLeft.isAcknowledged = true;
-      this.trafficCars.push(ambAheadLeft);
-
-      const ambAheadMid = this.createTrafficCar(2, -108, 'sport', 'cruiser', this.playerSpeed + 1.1);
-      ambAheadMid.id = 'amb_study_3';
-      ambAheadMid.name = 'Ambient Cruiser Ahead (Lane 3)';
-      ambAheadMid.isAcknowledged = true;
-      this.trafficCars.push(ambAheadMid);
+      // Car-free highway during empirical study blocks so audio localization cannot be solved visually via mirrors.
     } else {
       this.autoPilot = false;
       this.spawnInitialTraffic();

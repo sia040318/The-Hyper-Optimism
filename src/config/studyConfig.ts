@@ -75,7 +75,7 @@ export const SURVEY_QUESTIONS: SurveyQuestionConfig[] = [
     lowLabelKo: '0 = 계속 혼동됨',
     highLabel: '10 = Completely distinct',
     highLabelKo: '10 = 완전히 구분됨',
-    applicableParts: [1],
+    applicableParts: [],
     lowerIsBetter: false
   },
   {
@@ -125,10 +125,10 @@ export const SURVEY_QUESTIONS: SurveyQuestionConfig[] = [
  * ----------------------------------------------------------------------------
  */
 export const STUDY_PARAMETERS = {
-  /** Legacy Part 1 trial count (retained for v1 pilot compatibility) */
-  part1TrialsPerCondition: 4,
+  /** Part 1 symmetric A/S/D localization trial count per condition (2 Left, 2 Rear, 2 Right = 18 total) */
+  part1TrialsPerCondition: 6,
 
-  /** Unified 3-block closed-loop trials per condition (2 Left, 2 Right, 2 Rear = 18 total) */
+  /** Part 2 closed-loop gaze trial count per condition (2 Left, 2 Rear, 2 Right = 12 total) */
   part2TrialsPerCondition: 6,
 
   /** Locked highway autopilot cruise speed during study blocks (100 km/h = 27.78 m/s) */
@@ -155,8 +155,8 @@ export const STUDY_PARAMETERS = {
   /** Maximum random/jittered inter-trial interval (ms) */
   interTrialMaxMs: 1450,
 
-  /** Maximum response window (ms) in legacy Part 1 before auto-advancing */
-  part1ResponseTimeoutMs: 7000,
+  /** Maximum response window (ms) in Part 1 A/S/D localization before auto-advancing */
+  part1ResponseTimeoutMs: 5000,
 
   /** Brief on-HUD countdown (ms) between blocks */
   blockIntroCountdownMs: 2800,

@@ -120,6 +120,7 @@ export class DirectionStabilizer {
 interface CalibrationSample {
   yaw: number;
   pitch: number;
+  pitchNorm: number;
   iris: number | null;
   eyeHoriz: number;
   eyeUp: number;
@@ -161,12 +162,16 @@ export class InBrowserVisionService {
   private baselineIris = 0.50;
   private baselineYaw = 0;
   private baselinePitch = 0;
+  private baselinePitchNorm = 0;
   private baselineEyeHoriz = 0;
   private baselineEyeUp = 0;
   private isCalibrated = false;
   private calibrationSamples: CalibrationSample[] = [];
   private lastEmittedPose: HeadPose = { pitch: 0, yaw: 0, roll: 0 };
   private smoothedIris: number | null = null;
+  private smoothedPitchNorm = 0;
+  private pitchSign = 1;
+  private pitchSignChecked = false;
   private smoothedEyeHoriz = 0;
   private eyeHorizSign = 1;
   private eyeHorizSignChecked = false;
@@ -242,12 +247,14 @@ export class InBrowserVisionService {
       this.baselineIris = irisVals.length > 0 ? medianNumber(irisVals) : (this.smoothedIris ?? this.lastIrisRatio ?? 0.50);
       this.baselineYaw = medianNumber(samples.map((s) => s.yaw));
       this.baselinePitch = medianNumber(samples.map((s) => s.pitch));
+      this.baselinePitchNorm = medianNumber(samples.map((s) => s.pitchNorm));
       this.baselineEyeHoriz = medianNumber(samples.map((s) => s.eyeHoriz));
       this.baselineEyeUp = medianNumber(samples.map((s) => s.eyeUp));
     } else {
       this.baselineIris = this.smoothedIris ?? this.lastIrisRatio ?? 0.50;
       this.baselineYaw = this.smoothedYaw;
       this.baselinePitch = this.smoothedPitch;
+      this.baselinePitchNorm = this.smoothedPitchNorm;
       this.baselineEyeHoriz = this.smoothedEyeHoriz;
       this.baselineEyeUp = this.lastEyeUp;
     }
@@ -269,6 +276,7 @@ export class InBrowserVisionService {
     this.baselineIris = 0.50;
     this.baselineYaw = 0;
     this.baselinePitch = 0;
+    this.baselinePitchNorm = 0;
     this.baselineEyeHoriz = 0;
     this.baselineEyeUp = 0;
     this.isCalibrated = false;
@@ -401,6 +409,9 @@ export class InBrowserVisionService {
     this.lastLandmarks = null;
     this.lastIrisRatio = null;
     this.smoothedIris = null;
+    this.smoothedPitchNorm = 0;
+    this.pitchSign = 1;
+    this.pitchSignChecked = false;
     this.smoothedEyeHoriz = 0;
     this.eyeHorizSign = 1;
     this.eyeHorizSignChecked = false;
@@ -457,6 +468,7 @@ export class InBrowserVisionService {
             this.calibrationSamples.push({
               yaw: pose.yaw,
               pitch: pose.pitch,
+              pitchNorm: this.smoothedPitchNorm,
               iris: irisRatio,
               eyeHoriz,
               eyeUp
@@ -629,14 +641,16 @@ export class InBrowserVisionService {
 
     // Canonical convention: Driver turning LEFT is NEGATIVE yaw, RIGHT is POSITIVE yaw; UP is POSITIVE pitch
     let canonicalYaw = -rawYaw;
-    const canonicalPitch = -rawPitch;
+    const canonicalPitch = -rawPitch * this.pitchSign;
     const canonicalRoll = rawRoll;
 
-    // Geometric sign guard: in an unmirrored camera frame, physical LEFT turn moves nose.x right (+noseNorm)
-    // and must produce negative canonicalYaw. Flip if matrix sign disagrees with nose-eye geometry.
+    // Geometric sign guards:
+    // 1. Yaw: in unmirrored camera frame, physical LEFT turn moves nose.x right (+noseNorm) -> negative canonicalYaw.
+    // 2. Pitch: looking UP increases ((chin.y - nose.y) - (nose.y - midEyeY)) / faceHeight (+pitchNorm).
     const nose = landmarks[LANDMARK_INDICES.noseTip];
     const leftEye = landmarks[LANDMARK_INDICES.leftEyeOuter];
     const rightEye = landmarks[LANDMARK_INDICES.rightEyeOuter];
+    const chin = landmarks[LANDMARK_INDICES.chin];
     if (nose && leftEye && rightEye) {
       const midEyeX = (leftEye.x + rightEye.x) / 2;
       const eyeDist = Math.abs(rightEye.x - leftEye.x);
@@ -646,6 +660,14 @@ export class InBrowserVisionService {
           canonicalYaw = -canonicalYaw;
         }
       }
+      if (chin) {
+        const midEyeY = (leftEye.y + rightEye.y) / 2;
+        const faceHeight = Math.abs(chin.y - midEyeY);
+        if (faceHeight > 0.01) {
+          const pitchNorm = ((chin.y - nose.y) - (nose.y - midEyeY)) / faceHeight;
+          this.smoothedPitchNorm = this.smoothedPitchNorm * 0.6 + pitchNorm * 0.4;
+        }
+      }
     }
 
     // Exponential smoothing filter (alpha = 0.40) to eliminate high-frequency jitter
@@ -653,6 +675,21 @@ export class InBrowserVisionService {
     this.smoothedYaw = this.smoothedYaw * (1 - alpha) + canonicalYaw * alpha;
     this.smoothedPitch = this.smoothedPitch * (1 - alpha) + canonicalPitch * alpha;
     this.smoothedRoll = this.smoothedRoll * (1 - alpha) + canonicalRoll * alpha;
+
+    // One-time matrix pitch sign verification against baseline-relative geometric pitchNorm
+    if (this.isCalibrated && !this.pitchSignChecked) {
+      const relPitchNorm = this.smoothedPitchNorm - this.baselinePitchNorm;
+      const relPitchVal = this.smoothedPitch - this.baselinePitch;
+      if (Math.abs(relPitchNorm) > 0.035 && Math.abs(relPitchVal) > 3.5) {
+        if (relPitchVal * relPitchNorm < 0) {
+          this.pitchSign = -this.pitchSign;
+          this.smoothedPitch = -this.smoothedPitch;
+          this.baselinePitch = -this.baselinePitch;
+          this.calibrationSamples = [];
+        }
+        this.pitchSignChecked = true;
+      }
+    }
 
     return {
       yaw: Math.round(this.smoothedYaw * 10) / 10,
@@ -811,14 +848,18 @@ export class InBrowserVisionService {
 
     let zone: GazeZone = 'CENTER';
 
-    // 1. Rear-View Mirror Check (Laptop-friendly pitch + upward eye blendshape, with hysteresis)
+    // 1. Rear-View Mirror Check (Laptop-ergonomic pitch + pitchNorm + upward eye blendshape, with hysteresis)
+    const relPitchNorm = this.isCalibrated ? this.smoothedPitchNorm - this.baselinePitchNorm : 0;
     const isRearEnter =
-      (relPitch >= 4.8 || relEyeUp >= 0.085 || (relPitch >= 2.8 && relEyeUp >= 0.045)) &&
-      Math.abs(relYaw) <= 22.0;
+      (relPitch >= 3.4 ||
+        relEyeUp >= 0.065 ||
+        (relPitch >= 2.0 && relEyeUp >= 0.035) ||
+        (relPitchNorm >= 0.036 && (relPitch >= 1.5 || relEyeUp >= 0.02))) &&
+      Math.abs(relYaw) <= 24.0;
     const isRearStay =
       this.lastRawZone === 'REAR_MIRROR' &&
-      (relPitch >= 2.8 || relEyeUp >= 0.05) &&
-      Math.abs(relYaw) <= 26.0;
+      (relPitch >= 2.0 || relEyeUp >= 0.04 || relPitchNorm >= 0.022) &&
+      Math.abs(relYaw) <= 28.0;
 
     if (isRearEnter || isRearStay) {
       zone = 'REAR_MIRROR';

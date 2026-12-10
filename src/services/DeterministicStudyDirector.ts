@@ -82,13 +82,12 @@ export function getPart1ConditionOrder(participantId: string): Part1Condition[] 
 }
 
 /**
- * 3x3 Balanced Latin Square counterbalancing for the unified 3-block closed-loop study:
- * Mono Persistent vs Stereo Persistent vs Gaze-Contingent 3D.
+ * 2x2 AB/BA counterbalancing for Part 2 closed-loop gaze study:
+ * Mono Persistent (3s fixed) vs Gaze-Contingent 3D (auto-mute).
  */
 const PART2_LATIN_SQUARE: Part2Condition[][] = [
-  ['TRADITIONAL_PERSISTENT', 'STEREO_PERSISTENT', 'GAZE_CONTINGENT_3D'],
-  ['STEREO_PERSISTENT', 'GAZE_CONTINGENT_3D', 'TRADITIONAL_PERSISTENT'],
-  ['GAZE_CONTINGENT_3D', 'TRADITIONAL_PERSISTENT', 'STEREO_PERSISTENT']
+  ['TRADITIONAL_PERSISTENT', 'GAZE_CONTINGENT_3D'],
+  ['GAZE_CONTINGENT_3D', 'TRADITIONAL_PERSISTENT']
 ];
 
 export function getPart2ConditionOrder(participantId: string): Part2Condition[] {
@@ -124,8 +123,8 @@ function hasThreeConsecutiveDuplicates(deck: ProxyTarget[]): boolean {
 
 /**
  * Generates a balanced, deterministic trial deck for a given participant, part, and condition.
- * Every condition in Part 1 contains identical road exposure & balanced hazard counts (2L, 2R, 2B, 2F),
- * and every condition in Part 2 contains balanced hazard counts (2L, 2R, 2B).
+ * In v3_split, both Part 1 (symmetric A/S/D audio localization) and Part 2 (closed-loop webcam gaze)
+ * contain balanced mirror hazard counts (2 Left, 2 Right, 2 Rear = 6 trials per condition).
  */
 export function generateBlockSchedule(
   participantId: string,
@@ -136,10 +135,7 @@ export function generateBlockSchedule(
   const sessionSeed = deriveSessionSeed(participantId, part, condition);
   const rng = mulberry32(sessionSeed);
 
-  const baseZones: ProxyTarget[] =
-    part === 1
-      ? ['LEFT_MIRROR', 'RIGHT_MIRROR', 'REAR_MIRROR', 'FRONT_WINDSHIELD']
-      : ['LEFT_MIRROR', 'RIGHT_MIRROR', 'REAR_MIRROR'];
+  const baseZones: ProxyTarget[] = ['LEFT_MIRROR', 'RIGHT_MIRROR', 'REAR_MIRROR'];
 
   const totalTrials =
     part === 1 ? STUDY_PARAMETERS.part1TrialsPerCondition : STUDY_PARAMETERS.part2TrialsPerCondition;

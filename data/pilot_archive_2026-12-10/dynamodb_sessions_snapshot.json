@@ -1,0 +1,3853 @@
+﻿{
+    "Items": [
+        {
+            "updated_at": {
+                "S": "2026-12-07T05:22:59.351345+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "25"
+                    },
+                    "correct_trials": {
+                        "N": "2"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "1"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "6026"
+                    },
+                    "mean_rt_ms": {
+                        "N": "5368"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "0"
+                    },
+                    "survey_count": {
+                        "N": "5"
+                    },
+                    "total_trials": {
+                        "N": "8"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "0"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_09"
+            },
+            "part": {
+                "N": "1"
+            },
+            "condition": {
+                "S": "MONO_BASELINE"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_09.json"
+            },
+            "s3_key": {
+                "S": "logs/part1/P_09_20261207T052259Z.json"
+            },
+            "block_key": {
+                "S": "PART1#MONO_BASELINE"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-07T05:28:07.232889+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "100"
+                    },
+                    "correct_trials": {
+                        "N": "8"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "1"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "1875"
+                    },
+                    "mean_rt_ms": {
+                        "N": "1875"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "0"
+                    },
+                    "survey_count": {
+                        "N": "5"
+                    },
+                    "total_trials": {
+                        "N": "8"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "0"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_09"
+            },
+            "part": {
+                "N": "1"
+            },
+            "condition": {
+                "S": "SPATIAL_3D"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_09.json"
+            },
+            "s3_key": {
+                "S": "logs/part1/P_09_20261207T052807Z.json"
+            },
+            "block_key": {
+                "S": "PART1#SPATIAL_3D"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-07T05:25:58.424975+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "75"
+                    },
+                    "correct_trials": {
+                        "N": "6"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "1"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "1594"
+                    },
+                    "mean_rt_ms": {
+                        "N": "1594"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "0"
+                    },
+                    "survey_count": {
+                        "N": "5"
+                    },
+                    "total_trials": {
+                        "N": "8"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "0"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_09"
+            },
+            "part": {
+                "N": "1"
+            },
+            "condition": {
+                "S": "STEREO_BASELINE"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_09.json"
+            },
+            "s3_key": {
+                "S": "logs/part1/P_09_20261207T052558Z.json"
+            },
+            "block_key": {
+                "S": "PART1#STEREO_BASELINE"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-09T03:15:05.077628+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "66.7"
+                    },
+                    "correct_trials": {
+                        "N": "4"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.95"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "1936"
+                    },
+                    "mean_rt_ms": {
+                        "N": "803"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "0"
+                    },
+                    "survey_count": {
+                        "N": "4"
+                    },
+                    "total_trials": {
+                        "N": "6"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "38"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_09"
+            },
+            "part": {
+                "N": "2"
+            },
+            "condition": {
+                "S": "GAZE_CONTINGENT_3D"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_09.json"
+            },
+            "s3_key": {
+                "S": "logs/part2/P_09_20261209T031505Z.json"
+            },
+            "block_key": {
+                "S": "PART2#GAZE_CONTINGENT_3D"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-09T03:14:18.259345+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "83.3"
+                    },
+                    "correct_trials": {
+                        "N": "5"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.95"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "3205"
+                    },
+                    "mean_rt_ms": {
+                        "N": "1283"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "1436"
+                    },
+                    "survey_count": {
+                        "N": "4"
+                    },
+                    "total_trials": {
+                        "N": "6"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "38"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_09"
+            },
+            "part": {
+                "N": "2"
+            },
+            "condition": {
+                "S": "STEREO_PERSISTENT"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_09.json"
+            },
+            "s3_key": {
+                "S": "logs/part2/P_09_20261209T031418Z.json"
+            },
+            "block_key": {
+                "S": "PART2#STEREO_PERSISTENT"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-09T03:13:30.017533+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "100"
+                    },
+                    "correct_trials": {
+                        "N": "6"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.95"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "3118"
+                    },
+                    "mean_rt_ms": {
+                        "N": "1736"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "1382"
+                    },
+                    "survey_count": {
+                        "N": "4"
+                    },
+                    "total_trials": {
+                        "N": "6"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "37"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_09"
+            },
+            "part": {
+                "N": "2"
+            },
+            "condition": {
+                "S": "TRADITIONAL_PERSISTENT"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_09.json"
+            },
+            "s3_key": {
+                "S": "logs/part2/P_09_20261209T031330Z.json"
+            },
+            "block_key": {
+                "S": "PART2#TRADITIONAL_PERSISTENT"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-07T04:28:46.934357+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "50"
+                    },
+                    "correct_trials": {
+                        "N": "4"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.95"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "1364"
+                    },
+                    "mean_rt_ms": {
+                        "N": "1364"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "0"
+                    },
+                    "survey_count": {
+                        "N": "5"
+                    },
+                    "total_trials": {
+                        "N": "8"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "26"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_04"
+            },
+            "part": {
+                "N": "1"
+            },
+            "condition": {
+                "S": "STEREO_BASELINE"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_04.json"
+            },
+            "s3_key": {
+                "S": "logs/part1/P_04_20261207T042846Z.json"
+            },
+            "block_key": {
+                "S": "PART1#STEREO_BASELINE"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-09T04:42:20.467717+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "83.3"
+                    },
+                    "correct_trials": {
+                        "N": "5"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.95"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "1796"
+                    },
+                    "mean_rt_ms": {
+                        "N": "1315"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "0"
+                    },
+                    "survey_count": {
+                        "N": "4"
+                    },
+                    "total_trials": {
+                        "N": "6"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "22"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_04"
+            },
+            "part": {
+                "N": "2"
+            },
+            "condition": {
+                "S": "GAZE_CONTINGENT_3D"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_04.json"
+            },
+            "s3_key": {
+                "S": "logs/part2/P_04_20261209T044220Z.json"
+            },
+            "block_key": {
+                "S": "PART2#GAZE_CONTINGENT_3D"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-09T04:41:36.651666+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "100"
+                    },
+                    "correct_trials": {
+                        "N": "6"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.95"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "3073"
+                    },
+                    "mean_rt_ms": {
+                        "N": "1517"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "1556"
+                    },
+                    "survey_count": {
+                        "N": "4"
+                    },
+                    "total_trials": {
+                        "N": "6"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "22"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_04"
+            },
+            "part": {
+                "N": "2"
+            },
+            "condition": {
+                "S": "STEREO_PERSISTENT"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_04.json"
+            },
+            "s3_key": {
+                "S": "logs/part2/P_04_20261209T044136Z.json"
+            },
+            "block_key": {
+                "S": "PART2#STEREO_PERSISTENT"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-09T04:43:13.252462+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "100"
+                    },
+                    "correct_trials": {
+                        "N": "6"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.95"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "3000"
+                    },
+                    "mean_rt_ms": {
+                        "N": "1247"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "1753"
+                    },
+                    "survey_count": {
+                        "N": "4"
+                    },
+                    "total_trials": {
+                        "N": "6"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "22"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_04"
+            },
+            "part": {
+                "N": "2"
+            },
+            "condition": {
+                "S": "TRADITIONAL_PERSISTENT"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_04.json"
+            },
+            "s3_key": {
+                "S": "logs/part2/P_04_20261209T044313Z.json"
+            },
+            "block_key": {
+                "S": "PART2#TRADITIONAL_PERSISTENT"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-11-16T14:49:25.499506+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "100"
+                    },
+                    "total_trials": {
+                        "N": "8"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_00"
+            },
+            "part": {
+                "N": "1"
+            },
+            "condition": {
+                "S": "SPATIAL_3D"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_00.json"
+            },
+            "s3_key": {
+                "S": "logs/part1/P_00_20261116T144925Z.json"
+            },
+            "block_key": {
+                "S": "PART1#SPATIAL_3D"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-11-16T14:49:25.939196+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "100"
+                    },
+                    "total_trials": {
+                        "N": "6"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_00"
+            },
+            "part": {
+                "N": "2"
+            },
+            "condition": {
+                "S": "GAZE_CONTINGENT_3D"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_00.json"
+            },
+            "s3_key": {
+                "S": "logs/part2/P_00_20261116T144925Z.json"
+            },
+            "block_key": {
+                "S": "PART2#GAZE_CONTINGENT_3D"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-09T06:56:24.214704+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "83.3"
+                    },
+                    "correct_trials": {
+                        "N": "5"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.95"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "1575"
+                    },
+                    "mean_rt_ms": {
+                        "N": "1050"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "0"
+                    },
+                    "survey_count": {
+                        "N": "4"
+                    },
+                    "total_trials": {
+                        "N": "6"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "55"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_15"
+            },
+            "part": {
+                "N": "2"
+            },
+            "condition": {
+                "S": "GAZE_CONTINGENT_3D"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_15.json"
+            },
+            "s3_key": {
+                "S": "logs/part2/P_15_20261209T065624Z.json"
+            },
+            "block_key": {
+                "S": "PART2#GAZE_CONTINGENT_3D"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-09T06:55:25.833019+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "100"
+                    },
+                    "correct_trials": {
+                        "N": "6"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.95"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "3000"
+                    },
+                    "mean_rt_ms": {
+                        "N": "885"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "2115"
+                    },
+                    "survey_count": {
+                        "N": "4"
+                    },
+                    "total_trials": {
+                        "N": "6"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "55"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_15"
+            },
+            "part": {
+                "N": "2"
+            },
+            "condition": {
+                "S": "STEREO_PERSISTENT"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_15.json"
+            },
+            "s3_key": {
+                "S": "logs/part2/P_15_20261209T065525Z.json"
+            },
+            "block_key": {
+                "S": "PART2#STEREO_PERSISTENT"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-09T06:54:27.666791+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "100"
+                    },
+                    "correct_trials": {
+                        "N": "6"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.95"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "3000"
+                    },
+                    "mean_rt_ms": {
+                        "N": "1307"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "1694"
+                    },
+                    "survey_count": {
+                        "N": "4"
+                    },
+                    "total_trials": {
+                        "N": "6"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "56"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_15"
+            },
+            "part": {
+                "N": "2"
+            },
+            "condition": {
+                "S": "TRADITIONAL_PERSISTENT"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_15.json"
+            },
+            "s3_key": {
+                "S": "logs/part2/P_15_20261209T065427Z.json"
+            },
+            "block_key": {
+                "S": "PART2#TRADITIONAL_PERSISTENT"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-09T07:03:20.879628+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "83.3"
+                    },
+                    "correct_trials": {
+                        "N": "5"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.94"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "1815"
+                    },
+                    "mean_rt_ms": {
+                        "N": "1338"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "0"
+                    },
+                    "survey_count": {
+                        "N": "4"
+                    },
+                    "total_trials": {
+                        "N": "6"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "41"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_16"
+            },
+            "part": {
+                "N": "2"
+            },
+            "condition": {
+                "S": "GAZE_CONTINGENT_3D"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_16.json"
+            },
+            "s3_key": {
+                "S": "logs/part2/P_16_20261209T070320Z.json"
+            },
+            "block_key": {
+                "S": "PART2#GAZE_CONTINGENT_3D"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-09T07:02:17.943047+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "83.3"
+                    },
+                    "correct_trials": {
+                        "N": "5"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.95"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "3000"
+                    },
+                    "mean_rt_ms": {
+                        "N": "1584"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "1416"
+                    },
+                    "survey_count": {
+                        "N": "4"
+                    },
+                    "total_trials": {
+                        "N": "6"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "46"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_16"
+            },
+            "part": {
+                "N": "2"
+            },
+            "condition": {
+                "S": "STEREO_PERSISTENT"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_16.json"
+            },
+            "s3_key": {
+                "S": "logs/part2/P_16_20261209T070217Z.json"
+            },
+            "block_key": {
+                "S": "PART2#STEREO_PERSISTENT"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-09T07:04:14.050282+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "100"
+                    },
+                    "correct_trials": {
+                        "N": "6"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.94"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "3000"
+                    },
+                    "mean_rt_ms": {
+                        "N": "1074"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "1927"
+                    },
+                    "survey_count": {
+                        "N": "4"
+                    },
+                    "total_trials": {
+                        "N": "6"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "38"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_16"
+            },
+            "part": {
+                "N": "2"
+            },
+            "condition": {
+                "S": "TRADITIONAL_PERSISTENT"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_16.json"
+            },
+            "s3_key": {
+                "S": "logs/part2/P_16_20261209T070414Z.json"
+            },
+            "block_key": {
+                "S": "PART2#TRADITIONAL_PERSISTENT"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-07T05:35:11.199818+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "37.5"
+                    },
+                    "correct_trials": {
+                        "N": "3"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "1"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "2221"
+                    },
+                    "mean_rt_ms": {
+                        "N": "2221"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "0"
+                    },
+                    "survey_count": {
+                        "N": "5"
+                    },
+                    "total_trials": {
+                        "N": "8"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "0"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_08"
+            },
+            "part": {
+                "N": "1"
+            },
+            "condition": {
+                "S": "MONO_BASELINE"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_08.json"
+            },
+            "s3_key": {
+                "S": "logs/part1/P_08_20261207T053511Z.json"
+            },
+            "block_key": {
+                "S": "PART1#MONO_BASELINE"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-07T05:33:39.032626+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "75"
+                    },
+                    "correct_trials": {
+                        "N": "6"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "1"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "2025"
+                    },
+                    "mean_rt_ms": {
+                        "N": "2025"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "0"
+                    },
+                    "survey_count": {
+                        "N": "5"
+                    },
+                    "total_trials": {
+                        "N": "8"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "0"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_08"
+            },
+            "part": {
+                "N": "1"
+            },
+            "condition": {
+                "S": "SPATIAL_3D"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_08.json"
+            },
+            "s3_key": {
+                "S": "logs/part1/P_08_20261207T053339Z.json"
+            },
+            "block_key": {
+                "S": "PART1#SPATIAL_3D"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-07T05:36:24.254906+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "62.5"
+                    },
+                    "correct_trials": {
+                        "N": "5"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "1"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "1766"
+                    },
+                    "mean_rt_ms": {
+                        "N": "1766"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "0"
+                    },
+                    "survey_count": {
+                        "N": "5"
+                    },
+                    "total_trials": {
+                        "N": "8"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "0"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_08"
+            },
+            "part": {
+                "N": "1"
+            },
+            "condition": {
+                "S": "STEREO_BASELINE"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_08.json"
+            },
+            "s3_key": {
+                "S": "logs/part1/P_08_20261207T053624Z.json"
+            },
+            "block_key": {
+                "S": "PART1#STEREO_BASELINE"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-07T05:39:06.383725+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "100"
+                    },
+                    "correct_trials": {
+                        "N": "6"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.95"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "1741"
+                    },
+                    "mean_rt_ms": {
+                        "N": "1741"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "0"
+                    },
+                    "survey_count": {
+                        "N": "4"
+                    },
+                    "total_trials": {
+                        "N": "6"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "30"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_08"
+            },
+            "part": {
+                "N": "2"
+            },
+            "condition": {
+                "S": "GAZE_CONTINGENT_3D"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_08.json"
+            },
+            "s3_key": {
+                "S": "logs/part2/P_08_20261207T053906Z.json"
+            },
+            "block_key": {
+                "S": "PART2#GAZE_CONTINGENT_3D"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-07T05:38:10.322362+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "66.7"
+                    },
+                    "correct_trials": {
+                        "N": "4"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.95"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "3500"
+                    },
+                    "mean_rt_ms": {
+                        "N": "1143"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "1571"
+                    },
+                    "survey_count": {
+                        "N": "4"
+                    },
+                    "total_trials": {
+                        "N": "6"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "30"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_08"
+            },
+            "part": {
+                "N": "2"
+            },
+            "condition": {
+                "S": "TRADITIONAL_PERSISTENT"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_08.json"
+            },
+            "s3_key": {
+                "S": "logs/part2/P_08_20261207T053810Z.json"
+            },
+            "block_key": {
+                "S": "PART2#TRADITIONAL_PERSISTENT"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-07T05:43:31.684094+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "12.5"
+                    },
+                    "correct_trials": {
+                        "N": "1"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "1"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "2861"
+                    },
+                    "mean_rt_ms": {
+                        "N": "2861"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "0"
+                    },
+                    "survey_count": {
+                        "N": "5"
+                    },
+                    "total_trials": {
+                        "N": "8"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "0"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_10"
+            },
+            "part": {
+                "N": "1"
+            },
+            "condition": {
+                "S": "MONO_BASELINE"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_10.json"
+            },
+            "s3_key": {
+                "S": "logs/part1/P_10_20261207T054331Z.json"
+            },
+            "block_key": {
+                "S": "PART1#MONO_BASELINE"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-07T05:41:59.113833+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "87.5"
+                    },
+                    "correct_trials": {
+                        "N": "7"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "1"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "1859"
+                    },
+                    "mean_rt_ms": {
+                        "N": "1859"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "0"
+                    },
+                    "survey_count": {
+                        "N": "5"
+                    },
+                    "total_trials": {
+                        "N": "8"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "0"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_10"
+            },
+            "part": {
+                "N": "1"
+            },
+            "condition": {
+                "S": "SPATIAL_3D"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_10.json"
+            },
+            "s3_key": {
+                "S": "logs/part1/P_10_20261207T054159Z.json"
+            },
+            "block_key": {
+                "S": "PART1#SPATIAL_3D"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-07T05:40:15.784909+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "50"
+                    },
+                    "correct_trials": {
+                        "N": "4"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "1"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "1264"
+                    },
+                    "mean_rt_ms": {
+                        "N": "1264"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "0"
+                    },
+                    "survey_count": {
+                        "N": "5"
+                    },
+                    "total_trials": {
+                        "N": "8"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "0"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_10"
+            },
+            "part": {
+                "N": "1"
+            },
+            "condition": {
+                "S": "STEREO_BASELINE"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_10.json"
+            },
+            "s3_key": {
+                "S": "logs/part1/P_10_20261207T054015Z.json"
+            },
+            "block_key": {
+                "S": "PART1#STEREO_BASELINE"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-09T03:22:02.798465+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "83.3"
+                    },
+                    "correct_trials": {
+                        "N": "5"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.95"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "1730"
+                    },
+                    "mean_rt_ms": {
+                        "N": "1236"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "0"
+                    },
+                    "survey_count": {
+                        "N": "4"
+                    },
+                    "total_trials": {
+                        "N": "6"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "24"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_10"
+            },
+            "part": {
+                "N": "2"
+            },
+            "condition": {
+                "S": "GAZE_CONTINGENT_3D"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_10.json"
+            },
+            "s3_key": {
+                "S": "logs/part2/P_10_20261209T032202Z.json"
+            },
+            "block_key": {
+                "S": "PART2#GAZE_CONTINGENT_3D"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-09T03:19:56.404848+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "83.3"
+                    },
+                    "correct_trials": {
+                        "N": "5"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.95"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "36053"
+                    },
+                    "mean_rt_ms": {
+                        "N": "40980"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "1203"
+                    },
+                    "survey_count": {
+                        "N": "4"
+                    },
+                    "total_trials": {
+                        "N": "6"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "23"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_10"
+            },
+            "part": {
+                "N": "2"
+            },
+            "condition": {
+                "S": "STEREO_PERSISTENT"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_10.json"
+            },
+            "s3_key": {
+                "S": "logs/part2/P_10_20261209T031956Z.json"
+            },
+            "block_key": {
+                "S": "PART2#STEREO_PERSISTENT"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-07T05:45:24.314688+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "66.7"
+                    },
+                    "correct_trials": {
+                        "N": "4"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.95"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "3500"
+                    },
+                    "mean_rt_ms": {
+                        "N": "1269"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "1488"
+                    },
+                    "survey_count": {
+                        "N": "4"
+                    },
+                    "total_trials": {
+                        "N": "6"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "30"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_10"
+            },
+            "part": {
+                "N": "2"
+            },
+            "condition": {
+                "S": "TRADITIONAL_PERSISTENT"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_10.json"
+            },
+            "s3_key": {
+                "S": "logs/part2/P_10_20261207T054524Z.json"
+            },
+            "block_key": {
+                "S": "PART2#TRADITIONAL_PERSISTENT"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-07T04:59:43.534944+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "25"
+                    },
+                    "correct_trials": {
+                        "N": "2"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "1"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "1259"
+                    },
+                    "mean_rt_ms": {
+                        "N": "1259"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "0"
+                    },
+                    "survey_count": {
+                        "N": "5"
+                    },
+                    "total_trials": {
+                        "N": "8"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "0"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_07"
+            },
+            "part": {
+                "N": "1"
+            },
+            "condition": {
+                "S": "MONO_BASELINE"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_07.json"
+            },
+            "s3_key": {
+                "S": "logs/part1/P_07_20261207T045943Z.json"
+            },
+            "block_key": {
+                "S": "PART1#MONO_BASELINE"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-07T05:23:46.210806+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "62.5"
+                    },
+                    "correct_trials": {
+                        "N": "5"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.95"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "1464"
+                    },
+                    "mean_rt_ms": {
+                        "N": "1464"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "0"
+                    },
+                    "survey_count": {
+                        "N": "5"
+                    },
+                    "total_trials": {
+                        "N": "8"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "30"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_07"
+            },
+            "part": {
+                "N": "1"
+            },
+            "condition": {
+                "S": "SPATIAL_3D"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_07.json"
+            },
+            "s3_key": {
+                "S": "logs/part1/P_07_20261207T052346Z.json"
+            },
+            "block_key": {
+                "S": "PART1#SPATIAL_3D"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-07T05:22:17.195581+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "75"
+                    },
+                    "correct_trials": {
+                        "N": "6"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.95"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "2444"
+                    },
+                    "mean_rt_ms": {
+                        "N": "2444"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "0"
+                    },
+                    "survey_count": {
+                        "N": "5"
+                    },
+                    "total_trials": {
+                        "N": "8"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "30"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_07"
+            },
+            "part": {
+                "N": "1"
+            },
+            "condition": {
+                "S": "STEREO_BASELINE"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_07.json"
+            },
+            "s3_key": {
+                "S": "logs/part1/P_07_20261207T052217Z.json"
+            },
+            "block_key": {
+                "S": "PART1#STEREO_BASELINE"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-07T05:26:58.443553+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "33.3"
+                    },
+                    "correct_trials": {
+                        "N": "2"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.94"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "6792"
+                    },
+                    "mean_rt_ms": {
+                        "N": "4356"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "0"
+                    },
+                    "survey_count": {
+                        "N": "4"
+                    },
+                    "total_trials": {
+                        "N": "6"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "29"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_07"
+            },
+            "part": {
+                "N": "2"
+            },
+            "condition": {
+                "S": "GAZE_CONTINGENT_3D"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_07.json"
+            },
+            "s3_key": {
+                "S": "logs/part2/P_07_20261207T052658Z.json"
+            },
+            "block_key": {
+                "S": "PART2#GAZE_CONTINGENT_3D"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-07T05:28:13.535719+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "33.3"
+                    },
+                    "correct_trials": {
+                        "N": "2"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.94"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "3500"
+                    },
+                    "mean_rt_ms": {
+                        "N": "720"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "927"
+                    },
+                    "survey_count": {
+                        "N": "4"
+                    },
+                    "total_trials": {
+                        "N": "6"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "29"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_07"
+            },
+            "part": {
+                "N": "2"
+            },
+            "condition": {
+                "S": "TRADITIONAL_PERSISTENT"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_07.json"
+            },
+            "s3_key": {
+                "S": "logs/part2/P_07_20261207T052813Z.json"
+            },
+            "block_key": {
+                "S": "PART2#TRADITIONAL_PERSISTENT"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-09T06:45:20.077075+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "66.7"
+                    },
+                    "correct_trials": {
+                        "N": "4"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.95"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "2060"
+                    },
+                    "mean_rt_ms": {
+                        "N": "991"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "0"
+                    },
+                    "survey_count": {
+                        "N": "4"
+                    },
+                    "total_trials": {
+                        "N": "6"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "56"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_14"
+            },
+            "part": {
+                "N": "2"
+            },
+            "condition": {
+                "S": "GAZE_CONTINGENT_3D"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_14.json"
+            },
+            "s3_key": {
+                "S": "logs/part2/P_14_20261209T064520Z.json"
+            },
+            "block_key": {
+                "S": "PART2#GAZE_CONTINGENT_3D"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-09T06:47:03.053777+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "100"
+                    },
+                    "correct_trials": {
+                        "N": "6"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.95"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "3000"
+                    },
+                    "mean_rt_ms": {
+                        "N": "1540"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "1460"
+                    },
+                    "survey_count": {
+                        "N": "4"
+                    },
+                    "total_trials": {
+                        "N": "6"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "56"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_14"
+            },
+            "part": {
+                "N": "2"
+            },
+            "condition": {
+                "S": "STEREO_PERSISTENT"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_14.json"
+            },
+            "s3_key": {
+                "S": "logs/part2/P_14_20261209T064703Z.json"
+            },
+            "block_key": {
+                "S": "PART2#STEREO_PERSISTENT"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-09T06:46:08.545883+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "83.3"
+                    },
+                    "correct_trials": {
+                        "N": "5"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.95"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "3214"
+                    },
+                    "mean_rt_ms": {
+                        "N": "2446"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "768"
+                    },
+                    "survey_count": {
+                        "N": "4"
+                    },
+                    "total_trials": {
+                        "N": "6"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "56"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_14"
+            },
+            "part": {
+                "N": "2"
+            },
+            "condition": {
+                "S": "TRADITIONAL_PERSISTENT"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_14.json"
+            },
+            "s3_key": {
+                "S": "logs/part2/P_14_20261209T064608Z.json"
+            },
+            "block_key": {
+                "S": "PART2#TRADITIONAL_PERSISTENT"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-09T05:48:52.679070+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "83.3"
+                    },
+                    "correct_trials": {
+                        "N": "5"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.95"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "1934"
+                    },
+                    "mean_rt_ms": {
+                        "N": "1480"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "0"
+                    },
+                    "survey_count": {
+                        "N": "4"
+                    },
+                    "total_trials": {
+                        "N": "6"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "28"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_11"
+            },
+            "part": {
+                "N": "2"
+            },
+            "condition": {
+                "S": "GAZE_CONTINGENT_3D"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_11.json"
+            },
+            "s3_key": {
+                "S": "logs/part2/P_11_20261209T054852Z.json"
+            },
+            "block_key": {
+                "S": "PART2#GAZE_CONTINGENT_3D"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-09T05:52:38.561289+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "83.3"
+                    },
+                    "correct_trials": {
+                        "N": "5"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.95"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "3200"
+                    },
+                    "mean_rt_ms": {
+                        "N": "2029"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "809"
+                    },
+                    "survey_count": {
+                        "N": "4"
+                    },
+                    "total_trials": {
+                        "N": "6"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "35"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_11"
+            },
+            "part": {
+                "N": "2"
+            },
+            "condition": {
+                "S": "STEREO_PERSISTENT"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_11.json"
+            },
+            "s3_key": {
+                "S": "logs/part2/P_11_20261209T055238Z.json"
+            },
+            "block_key": {
+                "S": "PART2#STEREO_PERSISTENT"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-09T05:50:03.382764+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "83.3"
+                    },
+                    "correct_trials": {
+                        "N": "5"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.95"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "3225"
+                    },
+                    "mean_rt_ms": {
+                        "N": "1190"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "1534"
+                    },
+                    "survey_count": {
+                        "N": "4"
+                    },
+                    "total_trials": {
+                        "N": "6"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "34"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_11"
+            },
+            "part": {
+                "N": "2"
+            },
+            "condition": {
+                "S": "TRADITIONAL_PERSISTENT"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_11.json"
+            },
+            "s3_key": {
+                "S": "logs/part2/P_11_20261209T055003Z.json"
+            },
+            "block_key": {
+                "S": "PART2#TRADITIONAL_PERSISTENT"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-07T04:59:50.679533+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "25"
+                    },
+                    "correct_trials": {
+                        "N": "2"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.95"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "2101"
+                    },
+                    "mean_rt_ms": {
+                        "N": "2101"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "0"
+                    },
+                    "survey_count": {
+                        "N": "5"
+                    },
+                    "total_trials": {
+                        "N": "8"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "30"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_05"
+            },
+            "part": {
+                "N": "1"
+            },
+            "condition": {
+                "S": "MONO_BASELINE"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_05.json"
+            },
+            "s3_key": {
+                "S": "logs/part1/P_05_20261207T045950Z.json"
+            },
+            "block_key": {
+                "S": "PART1#MONO_BASELINE"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-07T04:58:09.540594+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "87.5"
+                    },
+                    "correct_trials": {
+                        "N": "7"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.95"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "2240"
+                    },
+                    "mean_rt_ms": {
+                        "N": "1417"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "0"
+                    },
+                    "survey_count": {
+                        "N": "5"
+                    },
+                    "total_trials": {
+                        "N": "8"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "30"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_05"
+            },
+            "part": {
+                "N": "1"
+            },
+            "condition": {
+                "S": "SPATIAL_3D"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_05.json"
+            },
+            "s3_key": {
+                "S": "logs/part1/P_05_20261207T045809Z.json"
+            },
+            "block_key": {
+                "S": "PART1#SPATIAL_3D"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-07T05:01:10.775680+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "50"
+                    },
+                    "correct_trials": {
+                        "N": "4"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.95"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "824"
+                    },
+                    "mean_rt_ms": {
+                        "N": "824"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "0"
+                    },
+                    "survey_count": {
+                        "N": "5"
+                    },
+                    "total_trials": {
+                        "N": "8"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "30"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_05"
+            },
+            "part": {
+                "N": "1"
+            },
+            "condition": {
+                "S": "STEREO_BASELINE"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_05.json"
+            },
+            "s3_key": {
+                "S": "logs/part1/P_05_20261207T050110Z.json"
+            },
+            "block_key": {
+                "S": "PART1#STEREO_BASELINE"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-09T05:06:54.326101+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "100"
+                    },
+                    "correct_trials": {
+                        "N": "6"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.95"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "1755"
+                    },
+                    "mean_rt_ms": {
+                        "N": "1755"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "0"
+                    },
+                    "survey_count": {
+                        "N": "4"
+                    },
+                    "total_trials": {
+                        "N": "6"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "15"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_05"
+            },
+            "part": {
+                "N": "2"
+            },
+            "condition": {
+                "S": "GAZE_CONTINGENT_3D"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_05.json"
+            },
+            "s3_key": {
+                "S": "logs/part2/P_05_20261209T050654Z.json"
+            },
+            "block_key": {
+                "S": "PART2#GAZE_CONTINGENT_3D"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-09T05:08:31.030587+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "50"
+                    },
+                    "correct_trials": {
+                        "N": "3"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.95"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "3806"
+                    },
+                    "mean_rt_ms": {
+                        "N": "2646"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "383"
+                    },
+                    "survey_count": {
+                        "N": "4"
+                    },
+                    "total_trials": {
+                        "N": "6"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "16"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_05"
+            },
+            "part": {
+                "N": "2"
+            },
+            "condition": {
+                "S": "STEREO_PERSISTENT"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_05.json"
+            },
+            "s3_key": {
+                "S": "logs/part2/P_05_20261209T050831Z.json"
+            },
+            "block_key": {
+                "S": "PART2#STEREO_PERSISTENT"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-09T05:07:35.415396+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "100"
+                    },
+                    "correct_trials": {
+                        "N": "6"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.95"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "3000"
+                    },
+                    "mean_rt_ms": {
+                        "N": "1232"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "1768"
+                    },
+                    "survey_count": {
+                        "N": "4"
+                    },
+                    "total_trials": {
+                        "N": "6"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "17"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_05"
+            },
+            "part": {
+                "N": "2"
+            },
+            "condition": {
+                "S": "TRADITIONAL_PERSISTENT"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_05.json"
+            },
+            "s3_key": {
+                "S": "logs/part2/P_05_20261209T050735Z.json"
+            },
+            "block_key": {
+                "S": "PART2#TRADITIONAL_PERSISTENT"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-07T05:09:50.201872+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "50"
+                    },
+                    "correct_trials": {
+                        "N": "4"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.95"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "4853"
+                    },
+                    "mean_rt_ms": {
+                        "N": "4853"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "0"
+                    },
+                    "survey_count": {
+                        "N": "5"
+                    },
+                    "total_trials": {
+                        "N": "8"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "30"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_06"
+            },
+            "part": {
+                "N": "1"
+            },
+            "condition": {
+                "S": "MONO_BASELINE"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_06.json"
+            },
+            "s3_key": {
+                "S": "logs/part1/P_06_20261207T050950Z.json"
+            },
+            "block_key": {
+                "S": "PART1#MONO_BASELINE"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-07T05:13:26.612588+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "25"
+                    },
+                    "correct_trials": {
+                        "N": "2"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.86"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "2175"
+                    },
+                    "mean_rt_ms": {
+                        "N": "2175"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "0"
+                    },
+                    "survey_count": {
+                        "N": "5"
+                    },
+                    "total_trials": {
+                        "N": "8"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "30"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_06"
+            },
+            "part": {
+                "N": "1"
+            },
+            "condition": {
+                "S": "SPATIAL_3D"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_06.json"
+            },
+            "s3_key": {
+                "S": "logs/part1/P_06_20261207T051326Z.json"
+            },
+            "block_key": {
+                "S": "PART1#SPATIAL_3D"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-07T05:11:58.497531+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "12.5"
+                    },
+                    "correct_trials": {
+                        "N": "1"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.86"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "4173"
+                    },
+                    "mean_rt_ms": {
+                        "N": "4173"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "0"
+                    },
+                    "survey_count": {
+                        "N": "5"
+                    },
+                    "total_trials": {
+                        "N": "8"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "30"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_06"
+            },
+            "part": {
+                "N": "1"
+            },
+            "condition": {
+                "S": "STEREO_BASELINE"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_06.json"
+            },
+            "s3_key": {
+                "S": "logs/part1/P_06_20261207T051158Z.json"
+            },
+            "block_key": {
+                "S": "PART1#STEREO_BASELINE"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-07T05:17:23.166023+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "50"
+                    },
+                    "correct_trials": {
+                        "N": "3"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.88"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "5670"
+                    },
+                    "mean_rt_ms": {
+                        "N": "3334"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "0"
+                    },
+                    "survey_count": {
+                        "N": "4"
+                    },
+                    "total_trials": {
+                        "N": "6"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "30"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_06"
+            },
+            "part": {
+                "N": "2"
+            },
+            "condition": {
+                "S": "GAZE_CONTINGENT_3D"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_06.json"
+            },
+            "s3_key": {
+                "S": "logs/part2/P_06_20261207T051723Z.json"
+            },
+            "block_key": {
+                "S": "PART2#GAZE_CONTINGENT_3D"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-07T05:15:24.611822+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "50"
+                    },
+                    "correct_trials": {
+                        "N": "3"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.87"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "3500"
+                    },
+                    "mean_rt_ms": {
+                        "N": "2044"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "728"
+                    },
+                    "survey_count": {
+                        "N": "4"
+                    },
+                    "total_trials": {
+                        "N": "6"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "30"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_06"
+            },
+            "part": {
+                "N": "2"
+            },
+            "condition": {
+                "S": "TRADITIONAL_PERSISTENT"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_06.json"
+            },
+            "s3_key": {
+                "S": "logs/part2/P_06_20261207T051524Z.json"
+            },
+            "block_key": {
+                "S": "PART2#TRADITIONAL_PERSISTENT"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-08T12:00:53.076258+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "37.5"
+                    },
+                    "correct_trials": {
+                        "N": "3"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "1"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "2553"
+                    },
+                    "mean_rt_ms": {
+                        "N": "2553"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "0"
+                    },
+                    "survey_count": {
+                        "N": "5"
+                    },
+                    "total_trials": {
+                        "N": "8"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "0"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_02"
+            },
+            "part": {
+                "N": "1"
+            },
+            "condition": {
+                "S": "MONO_BASELINE"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_02.json"
+            },
+            "s3_key": {
+                "S": "logs/part1/P_02_20261208T120053Z.json"
+            },
+            "block_key": {
+                "S": "PART1#MONO_BASELINE"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-08T11:59:49.853155+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "75"
+                    },
+                    "correct_trials": {
+                        "N": "6"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "1"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "2470"
+                    },
+                    "mean_rt_ms": {
+                        "N": "2470"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "0"
+                    },
+                    "survey_count": {
+                        "N": "5"
+                    },
+                    "total_trials": {
+                        "N": "8"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "0"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_02"
+            },
+            "part": {
+                "N": "1"
+            },
+            "condition": {
+                "S": "SPATIAL_3D"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_02.json"
+            },
+            "s3_key": {
+                "S": "logs/part1/P_02_20261208T115949Z.json"
+            },
+            "block_key": {
+                "S": "PART1#SPATIAL_3D"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-08T12:01:48.083575+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "62.5"
+                    },
+                    "correct_trials": {
+                        "N": "5"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "1"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "2390"
+                    },
+                    "mean_rt_ms": {
+                        "N": "2390"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "0"
+                    },
+                    "survey_count": {
+                        "N": "5"
+                    },
+                    "total_trials": {
+                        "N": "8"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "0"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_02"
+            },
+            "part": {
+                "N": "1"
+            },
+            "condition": {
+                "S": "STEREO_BASELINE"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_02.json"
+            },
+            "s3_key": {
+                "S": "logs/part1/P_02_20261208T120148Z.json"
+            },
+            "block_key": {
+                "S": "PART1#STEREO_BASELINE"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-06T14:14:21.582965+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "83.3"
+                    },
+                    "correct_trials": {
+                        "N": "5"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.95"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "4809"
+                    },
+                    "mean_rt_ms": {
+                        "N": "4170"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "0"
+                    },
+                    "survey_count": {
+                        "N": "4"
+                    },
+                    "total_trials": {
+                        "N": "6"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "31"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_02"
+            },
+            "part": {
+                "N": "2"
+            },
+            "condition": {
+                "S": "GAZE_CONTINGENT_3D"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_02.json"
+            },
+            "s3_key": {
+                "S": "logs/part2/P_02_20261206T141421Z.json"
+            },
+            "block_key": {
+                "S": "PART2#GAZE_CONTINGENT_3D"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-08T12:04:04.266126+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "100"
+                    },
+                    "correct_trials": {
+                        "N": "6"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.95"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "3500"
+                    },
+                    "mean_rt_ms": {
+                        "N": "1238"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "2262"
+                    },
+                    "survey_count": {
+                        "N": "4"
+                    },
+                    "total_trials": {
+                        "N": "6"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "25"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_02"
+            },
+            "part": {
+                "N": "2"
+            },
+            "condition": {
+                "S": "TRADITIONAL_PERSISTENT"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_02.json"
+            },
+            "s3_key": {
+                "S": "logs/part2/P_02_20261208T120404Z.json"
+            },
+            "block_key": {
+                "S": "PART2#TRADITIONAL_PERSISTENT"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-02T06:26:53.353720+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "25"
+                    },
+                    "correct_trials": {
+                        "N": "2"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "1"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "558"
+                    },
+                    "mean_rt_ms": {
+                        "N": "558"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "0"
+                    },
+                    "survey_count": {
+                        "N": "5"
+                    },
+                    "total_trials": {
+                        "N": "8"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "0"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_01"
+            },
+            "part": {
+                "N": "1"
+            },
+            "condition": {
+                "S": "MONO_BASELINE"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_01.json"
+            },
+            "s3_key": {
+                "S": "logs/part1/P_01_20261202T062653Z.json"
+            },
+            "block_key": {
+                "S": "PART1#MONO_BASELINE"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-02T06:26:09.219448+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "37.5"
+                    },
+                    "correct_trials": {
+                        "N": "3"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "1"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "529"
+                    },
+                    "mean_rt_ms": {
+                        "N": "529"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "0"
+                    },
+                    "survey_count": {
+                        "N": "5"
+                    },
+                    "total_trials": {
+                        "N": "8"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "0"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_01"
+            },
+            "part": {
+                "N": "1"
+            },
+            "condition": {
+                "S": "SPATIAL_3D"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_01.json"
+            },
+            "s3_key": {
+                "S": "logs/part1/P_01_20261202T062609Z.json"
+            },
+            "block_key": {
+                "S": "PART1#SPATIAL_3D"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-02T06:25:15.990576+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "25"
+                    },
+                    "correct_trials": {
+                        "N": "2"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "1"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "2175"
+                    },
+                    "mean_rt_ms": {
+                        "N": "1343"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "0"
+                    },
+                    "survey_count": {
+                        "N": "5"
+                    },
+                    "total_trials": {
+                        "N": "8"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "0"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_01"
+            },
+            "part": {
+                "N": "1"
+            },
+            "condition": {
+                "S": "STEREO_BASELINE"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_01.json"
+            },
+            "s3_key": {
+                "S": "logs/part1/P_01_20261202T062515Z.json"
+            },
+            "block_key": {
+                "S": "PART1#STEREO_BASELINE"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-02T06:28:07.620201+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "66.7"
+                    },
+                    "correct_trials": {
+                        "N": "4"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "1"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "5343"
+                    },
+                    "mean_rt_ms": {
+                        "N": "3999"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "0"
+                    },
+                    "survey_count": {
+                        "N": "4"
+                    },
+                    "total_trials": {
+                        "N": "6"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "0"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_01"
+            },
+            "part": {
+                "N": "2"
+            },
+            "condition": {
+                "S": "GAZE_CONTINGENT_3D"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_01.json"
+            },
+            "s3_key": {
+                "S": "logs/part2/P_01_20261202T062807Z.json"
+            },
+            "block_key": {
+                "S": "PART2#GAZE_CONTINGENT_3D"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-02T06:29:06.420561+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "33.3"
+                    },
+                    "correct_trials": {
+                        "N": "2"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "1"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "3500"
+                    },
+                    "mean_rt_ms": {
+                        "N": "1187"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "771"
+                    },
+                    "survey_count": {
+                        "N": "4"
+                    },
+                    "total_trials": {
+                        "N": "6"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "0"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_01"
+            },
+            "part": {
+                "N": "2"
+            },
+            "condition": {
+                "S": "TRADITIONAL_PERSISTENT"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_01.json"
+            },
+            "s3_key": {
+                "S": "logs/part2/P_01_20261202T062906Z.json"
+            },
+            "block_key": {
+                "S": "PART2#TRADITIONAL_PERSISTENT"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-09T06:31:30.579596+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "66.7"
+                    },
+                    "correct_trials": {
+                        "N": "4"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.95"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "2533"
+                    },
+                    "mean_rt_ms": {
+                        "N": "1700"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "0"
+                    },
+                    "survey_count": {
+                        "N": "4"
+                    },
+                    "total_trials": {
+                        "N": "6"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "56"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_12"
+            },
+            "part": {
+                "N": "2"
+            },
+            "condition": {
+                "S": "GAZE_CONTINGENT_3D"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_12.json"
+            },
+            "s3_key": {
+                "S": "logs/part2/P_12_20261209T063130Z.json"
+            },
+            "block_key": {
+                "S": "PART2#GAZE_CONTINGENT_3D"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-09T06:30:14.504464+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "83.3"
+                    },
+                    "correct_trials": {
+                        "N": "5"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.95"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "3000"
+                    },
+                    "mean_rt_ms": {
+                        "N": "925"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "2076"
+                    },
+                    "survey_count": {
+                        "N": "4"
+                    },
+                    "total_trials": {
+                        "N": "6"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "56"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_12"
+            },
+            "part": {
+                "N": "2"
+            },
+            "condition": {
+                "S": "STEREO_PERSISTENT"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_12.json"
+            },
+            "s3_key": {
+                "S": "logs/part2/P_12_20261209T063014Z.json"
+            },
+            "block_key": {
+                "S": "PART2#STEREO_PERSISTENT"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-09T06:28:44.691998+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "50"
+                    },
+                    "correct_trials": {
+                        "N": "3"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.95"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "3701"
+                    },
+                    "mean_rt_ms": {
+                        "N": "2370"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "416"
+                    },
+                    "survey_count": {
+                        "N": "4"
+                    },
+                    "total_trials": {
+                        "N": "6"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "56"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_12"
+            },
+            "part": {
+                "N": "2"
+            },
+            "condition": {
+                "S": "TRADITIONAL_PERSISTENT"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_12.json"
+            },
+            "s3_key": {
+                "S": "logs/part2/P_12_20261209T062844Z.json"
+            },
+            "block_key": {
+                "S": "PART2#TRADITIONAL_PERSISTENT"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-06T14:17:01.840483+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "12.5"
+                    },
+                    "correct_trials": {
+                        "N": "1"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.95"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "597"
+                    },
+                    "mean_rt_ms": {
+                        "N": "597"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "0"
+                    },
+                    "survey_count": {
+                        "N": "5"
+                    },
+                    "total_trials": {
+                        "N": "8"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "30"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_03"
+            },
+            "part": {
+                "N": "1"
+            },
+            "condition": {
+                "S": "MONO_BASELINE"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_03.json"
+            },
+            "s3_key": {
+                "S": "logs/part1/P_03_20261206T141701Z.json"
+            },
+            "block_key": {
+                "S": "PART1#MONO_BASELINE"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-06T14:18:32.653309+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "62.5"
+                    },
+                    "correct_trials": {
+                        "N": "5"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.95"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "1186"
+                    },
+                    "mean_rt_ms": {
+                        "N": "1186"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "0"
+                    },
+                    "survey_count": {
+                        "N": "5"
+                    },
+                    "total_trials": {
+                        "N": "8"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "30"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_03"
+            },
+            "part": {
+                "N": "1"
+            },
+            "condition": {
+                "S": "SPATIAL_3D"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_03.json"
+            },
+            "s3_key": {
+                "S": "logs/part1/P_03_20261206T141832Z.json"
+            },
+            "block_key": {
+                "S": "PART1#SPATIAL_3D"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-06T14:17:45.680489+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "62.5"
+                    },
+                    "correct_trials": {
+                        "N": "5"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.95"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "717"
+                    },
+                    "mean_rt_ms": {
+                        "N": "717"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "0"
+                    },
+                    "survey_count": {
+                        "N": "5"
+                    },
+                    "total_trials": {
+                        "N": "8"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "30"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_03"
+            },
+            "part": {
+                "N": "1"
+            },
+            "condition": {
+                "S": "STEREO_BASELINE"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_03.json"
+            },
+            "s3_key": {
+                "S": "logs/part1/P_03_20261206T141745Z.json"
+            },
+            "block_key": {
+                "S": "PART1#STEREO_BASELINE"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-06T14:19:27.879478+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "100"
+                    },
+                    "correct_trials": {
+                        "N": "6"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.95"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "3195"
+                    },
+                    "mean_rt_ms": {
+                        "N": "3195"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "0"
+                    },
+                    "survey_count": {
+                        "N": "4"
+                    },
+                    "total_trials": {
+                        "N": "6"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "30"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_03"
+            },
+            "part": {
+                "N": "2"
+            },
+            "condition": {
+                "S": "GAZE_CONTINGENT_3D"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_03.json"
+            },
+            "s3_key": {
+                "S": "logs/part2/P_03_20261206T141927Z.json"
+            },
+            "block_key": {
+                "S": "PART2#GAZE_CONTINGENT_3D"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-06T14:20:18.380814+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "66.7"
+                    },
+                    "correct_trials": {
+                        "N": "4"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.95"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "3500"
+                    },
+                    "mean_rt_ms": {
+                        "N": "1598"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "1268"
+                    },
+                    "survey_count": {
+                        "N": "4"
+                    },
+                    "total_trials": {
+                        "N": "6"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "30"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_03"
+            },
+            "part": {
+                "N": "2"
+            },
+            "condition": {
+                "S": "TRADITIONAL_PERSISTENT"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_03.json"
+            },
+            "s3_key": {
+                "S": "logs/part2/P_03_20261206T142018Z.json"
+            },
+            "block_key": {
+                "S": "PART2#TRADITIONAL_PERSISTENT"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-09T06:36:48.913047+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "66.7"
+                    },
+                    "correct_trials": {
+                        "N": "4"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.95"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "2522"
+                    },
+                    "mean_rt_ms": {
+                        "N": "1683"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "0"
+                    },
+                    "survey_count": {
+                        "N": "4"
+                    },
+                    "total_trials": {
+                        "N": "6"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "56"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_13"
+            },
+            "part": {
+                "N": "2"
+            },
+            "condition": {
+                "S": "GAZE_CONTINGENT_3D"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_13.json"
+            },
+            "s3_key": {
+                "S": "logs/part2/P_13_20261209T063648Z.json"
+            },
+            "block_key": {
+                "S": "PART2#GAZE_CONTINGENT_3D"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-09T06:35:38.698086+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "100"
+                    },
+                    "correct_trials": {
+                        "N": "6"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.95"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "3522"
+                    },
+                    "mean_rt_ms": {
+                        "N": "3081"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "442"
+                    },
+                    "survey_count": {
+                        "N": "4"
+                    },
+                    "total_trials": {
+                        "N": "6"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "56"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_13"
+            },
+            "part": {
+                "N": "2"
+            },
+            "condition": {
+                "S": "STEREO_PERSISTENT"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_13.json"
+            },
+            "s3_key": {
+                "S": "logs/part2/P_13_20261209T063538Z.json"
+            },
+            "block_key": {
+                "S": "PART2#STEREO_PERSISTENT"
+            }
+        },
+        {
+            "updated_at": {
+                "S": "2026-12-09T06:38:33.766646+00:00"
+            },
+            "summary": {
+                "M": {
+                    "accuracy_pct": {
+                        "N": "50"
+                    },
+                    "correct_trials": {
+                        "N": "3"
+                    },
+                    "cv_confidence_avg": {
+                        "N": "0.95"
+                    },
+                    "mean_alarm_duration_ms": {
+                        "N": "3352"
+                    },
+                    "mean_rt_ms": {
+                        "N": "2604"
+                    },
+                    "mean_wasted_alarm_ms": {
+                        "N": "482"
+                    },
+                    "survey_count": {
+                        "N": "4"
+                    },
+                    "total_trials": {
+                        "N": "6"
+                    },
+                    "webcam_fps_avg": {
+                        "N": "56"
+                    }
+                }
+            },
+            "participant_id": {
+                "S": "P_13"
+            },
+            "part": {
+                "N": "2"
+            },
+            "condition": {
+                "S": "TRADITIONAL_PERSISTENT"
+            },
+            "latest_s3_key": {
+                "S": "logs/latest/P_13.json"
+            },
+            "s3_key": {
+                "S": "logs/part2/P_13_20261209T063833Z.json"
+            },
+            "block_key": {
+                "S": "PART2#TRADITIONAL_PERSISTENT"
+            }
+        }
+    ],
+    "Count": 72,
+    "ScannedCount": 72,
+    "ConsumedCapacity": null
+}

@@ -14,7 +14,6 @@ import {
   triggerFileDownload
 } from '../../services/StudyTelemetryService';
 import { exportStudyWorkbookXlsx } from '../../services/StudyExcelExportService';
-import { medianOf } from '../../utils/studyStats';
 import { Button } from '@/components/ui/button';
 import {
   AlertTriangle,
@@ -61,29 +60,23 @@ export const StudyCompleteView: React.FC<StudyCompleteViewProps> = ({
   const totalBlocks = sessionBundle.completed_blocks?.length || expectedBlocks;
   const syncedBlocksCount = sessionBundle.synced_blocks?.length ?? (isSynced ? totalBlocks : 0);
 
-  // Overall Part 2 session KPIs
+  // Part 1 & Part 2 Trial Slices
+  const part1Trials = sessionBundle.trials.filter((t) => t.part === 1);
   const part2Trials = sessionBundle.trials.filter((t) => t.part === 2);
-  const totalTrials = part2Trials.length;
-  const correctTrials = part2Trials.filter((t) => t.is_correct).length;
-  const overallAccuracyPct = totalTrials > 0 ? Math.round((correctTrials / totalTrials) * 1000) / 10 : 0;
-  const firstGlanceCount = part2Trials.filter(
-    (t) => t.is_correct && (t.wrong_attempts_count ?? 0) === 0
-  ).length;
-  const overallFirstGlancePct =
-    totalTrials > 0 ? Math.round((firstGlanceCount / totalTrials) * 1000) / 10 : 0;
-  const totalTimeouts = part2Trials.filter((t) => t.response_zone === 'TIMEOUT').length;
-  const totalWrongFinal = part2Trials.filter(
-    (t) => !t.is_correct && t.response_zone !== 'TIMEOUT'
-  ).length;
-  const totalWrongChecks = part2Trials.reduce((sum, t) => sum + (t.wrong_attempts_count ?? 0), 0);
-  const allRts = part2Trials
+
+  // Part 2 Alarm & Gaze KPIs
+  const totalP2Trials = part2Trials.length;
+  const p2Rts = part2Trials
     .map((t) => t.confirmed_rt_ms)
     .filter((v): v is number => typeof v === 'number' && v >= 0);
-  const overallMeanRt = allRts.length > 0 ? Math.round(allRts.reduce((a, b) => a + b, 0) / allRts.length) : 0;
-  const overallMedianRt = allRts.length > 0 ? Math.round(medianOf(allRts)) : 0;
-  const overallAvgAlarm =
-    totalTrials > 0
-      ? Math.round(part2Trials.reduce((sum, t) => sum + t.alarm_duration_ms, 0) / totalTrials)
+  const p2MeanRt = p2Rts.length > 0 ? Math.round(p2Rts.reduce((a, b) => a + b, 0) / p2Rts.length) : 0;
+  const p2AvgAlarm =
+    totalP2Trials > 0
+      ? Math.round(part2Trials.reduce((sum, t) => sum + t.alarm_duration_ms, 0) / totalP2Trials)
+      : 0;
+  const p2AvgWasted =
+    totalP2Trials > 0
+      ? Math.round(part2Trials.reduce((sum, t) => sum + t.wasted_alarm_ms, 0) / totalP2Trials)
       : 0;
 
   // Alarm savings vs persistent baseline (Mono preferred, fallback Stereo)
@@ -105,7 +98,9 @@ export const StudyCompleteView: React.FC<StudyCompleteViewProps> = ({
       ? Math.round(((baselineAvgDur - gazeAvgDur) / baselineAvgDur) * 100)
       : 0;
 
-  // Part 2 survey rows
+  // Survey Slices
+  const part1Surveys = (sessionBundle.surveys || []).filter((s) => s.part === 1);
+  const part1Questions = SURVEY_QUESTIONS.filter((q) => q.applicableParts.includes(1));
   const part2Surveys = (sessionBundle.surveys || []).filter((s) => s.part === 2);
   const part2Questions = SURVEY_QUESTIONS.filter((q) => q.applicableParts.includes(2));
 
@@ -135,17 +130,14 @@ export const StudyCompleteView: React.FC<StudyCompleteViewProps> = ({
             SESSION COMPLETE · 실험 완료 · {sessionBundle.participant_id}
           </div>
           <h2 className="mt-1 font-heading text-xl font-semibold tracking-[-0.03em] text-foreground">
-            Thank You for Participating <span className="font-normal text-muted-foreground">/ 참여해 주셔서 감사합니다</span>
+            Thank You for Participating{' '}
+            <span className="font-normal text-muted-foreground">/ 참여해 주셔서 감사합니다</span>
           </h2>
         </div>
 
         <span
           className={`inline-flex items-center gap-1.5 font-mono text-[11px] ${
-            isSynced
-              ? 'text-success'
-              : isSyncing
-                ? 'text-brand'
-                : 'text-warning'
+            isSynced ? 'text-success' : isSyncing ? 'text-brand' : 'text-warning'
           }`}
         >
           {isSynced ? (
@@ -195,34 +187,107 @@ export const StudyCompleteView: React.FC<StudyCompleteViewProps> = ({
           </div>
         )}
 
-        {/* Legacy Part 1 Debrief (only shown if session includes Part 1 trials) */}
+        {/* PART 1 DEBRIEF: SYMMETRIC A/S/D AUDIO LOCALIZATION */}
         {hasPart1Trials && (
           <div className="space-y-2">
-            <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-tertiary">
-              Part 1 Debrief · Directional Localization Accuracy
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-tertiary">
+                Part 1 Debrief · Symmetric A/S/D Audio Localization ({part1Trials.length} trials)
+              </div>
+              <div className="font-mono text-[10px] text-tertiary">
+                ✓ Correct · ✕ Wrong / Unanswered
+              </div>
             </div>
+
             <div className="grid grid-cols-1 divide-y divide-border overflow-hidden rounded-[10px] border border-border bg-background/50 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-              {part1Order.map((cond) => {
-                const trials = sessionBundle.trials.filter((t) => t.part === 1 && t.condition === cond);
-                const acc = trials.length
-                  ? Math.round((trials.filter((t) => t.is_correct).length / trials.length) * 100)
-                  : 0;
-                const fb = trials.filter((t) => t.is_front_back_reversal).length;
+              {part1Order.map((cond, idx) => {
+                const trials = part1Trials.filter((t) => t.condition === cond);
+                const ordered = [...trials].sort((a, b) => a.trial_index - b.trial_index);
+                const correctCount = trials.filter((t) => t.is_correct).length;
+                const wrongCount = trials.filter(
+                  (t) => !t.is_correct && t.response_zone !== 'TIMEOUT'
+                ).length;
+                const timeoutCount = trials.filter((t) => t.response_zone === 'TIMEOUT').length;
+                const accPct = trials.length ? Math.round((correctCount / trials.length) * 1000) / 10 : 0;
+                const rts = trials
+                  .map((t) => t.confirmed_rt_ms)
+                  .filter((v): v is number => typeof v === 'number' && v >= 0);
+                const meanRt = rts.length ? Math.round(rts.reduce((a, b) => a + b, 0) / rts.length) : 0;
+                const condOrder = trials[0]?.condition_order ?? idx + 1;
                 const meta = CONDITION_META[cond];
+
                 return (
-                  <div key={cond} className="p-4">
-                    <div className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-muted-foreground">
-                      {meta.shortLabel}
+                  <div key={cond} className="flex flex-col gap-3 p-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <div className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.06em] text-foreground">
+                          {meta.shortLabel}
+                        </div>
+                        <div className="text-[11px] text-muted-foreground">{meta.shortLabelKo}</div>
+                      </div>
+                      <span className="rounded border border-border bg-card px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                        #{condOrder}
+                      </span>
                     </div>
-                    <div
-                      className="mt-1 font-mono text-2xl font-semibold tabular-nums"
-                      style={{ color: meta.accentColor }}
-                    >
-                      {acc}%
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <div className="font-mono text-[9.5px] uppercase text-tertiary">
+                          Accuracy · 정답률
+                        </div>
+                        <div
+                          className="mt-0.5 font-mono text-2xl font-semibold tabular-nums"
+                          style={{ color: meta.accentColor }}
+                        >
+                          {accPct}%
+                        </div>
+                        <div className="font-mono text-[10.5px] tabular-nums text-tertiary">
+                          {correctCount}/{trials.length} correct
+                        </div>
+                      </div>
+                      <div>
+                        <div className="font-mono text-[9.5px] uppercase text-tertiary">
+                          Mean RT · 평균 반응
+                        </div>
+                        <div className="mt-0.5 font-mono text-2xl font-semibold tabular-nums text-foreground">
+                          {meanRt > 0 ? `${meanRt}` : '—'}
+                          {meanRt > 0 && <span className="ml-0.5 text-xs font-normal text-muted-foreground">ms</span>}
+                        </div>
+                        <div className="font-mono text-[10.5px] tabular-nums text-tertiary">
+                          {wrongCount} wrong · {timeoutCount} unanswered
+                        </div>
+                      </div>
                     </div>
-                    <div className="mt-1 font-mono text-[11px] text-tertiary">
-                      {fb} front–back reversal{fb === 1 ? '' : 's'}
+
+                    <div className="h-[3px] w-full overflow-hidden rounded-full bg-border">
+                      <div
+                        className="h-full"
+                        style={{ width: `${accPct}%`, backgroundColor: meta.accentColor }}
+                      />
                     </div>
+
+                    {ordered.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1">
+                        {ordered.map((t) => {
+                          const badgeClass = t.is_correct
+                            ? 'border-success/40 bg-success/10 text-success'
+                            : 'border-danger/40 bg-danger/10 text-danger';
+                          const tooltip = `T${t.trial_index}: Target ${t.target_zone} → ${t.response_zone}${
+                            t.confirmed_rt_ms !== null ? ` (${t.confirmed_rt_ms} ms)` : ''
+                          }`;
+                          return (
+                            <span
+                              key={t.trial_index}
+                              title={tooltip}
+                              className={`inline-flex items-center gap-0.5 rounded border px-1 py-0.5 font-mono text-[9.5px] tabular-nums ${badgeClass}`}
+                            >
+                              <span>T{t.trial_index}</span>
+                              {t.is_correct ? <Check size={9} strokeWidth={2.2} /> : <X size={9} strokeWidth={2.2} />}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -230,60 +295,23 @@ export const StudyCompleteView: React.FC<StudyCompleteViewProps> = ({
           </div>
         )}
 
-        {/* Overall Session Performance Summary */}
-        {totalTrials > 0 && (
-          <div className="space-y-2">
-            <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-tertiary">
-              Session Overview · 전체 실험 요약 ({totalTrials} trials · 회)
+        {/* PART 2 DEBRIEF: CLOSED-LOOP ALARM & GAZE AUTO-MUTE */}
+        {totalP2Trials > 0 && (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-tertiary">
+                Part 2 Debrief · Closed-Loop Alarm &amp; Gaze Auto-Mute ({totalP2Trials} trials)
+              </div>
+              <div className="font-mono text-[10px] text-tertiary">
+                ✓ 1st-Glance · ↻ Retried · ✕ Timeout
+              </div>
             </div>
+
+            {/* Part 2 Alarm Efficiency Overview */}
             <div className="grid grid-cols-2 divide-y divide-border overflow-hidden rounded-[10px] border border-border bg-background/50 sm:grid-cols-4 sm:divide-x sm:divide-y-0">
               <div className="p-4">
                 <div className="font-mono text-[10px] uppercase tracking-[0.06em] text-muted-foreground">
-                  1st-Try Correct · 첫 시도 정답률
-                </div>
-                <div
-                  className={`mt-1 font-mono text-2xl font-semibold tabular-nums ${
-                    overallFirstGlancePct >= 80
-                      ? 'text-success'
-                      : overallFirstGlancePct >= 55
-                        ? 'text-brand'
-                        : 'text-warning'
-                  }`}
-                >
-                  {overallFirstGlancePct}%
-                </div>
-                <div className="mt-1 font-mono text-[11px] tabular-nums text-tertiary">
-                  {firstGlanceCount}/{totalTrials} clean · {totalWrongChecks} wrong
-                </div>
-              </div>
-
-              <div className="p-4">
-                <div className="font-mono text-[10px] uppercase tracking-[0.06em] text-muted-foreground">
-                  Resolved · 시간 내 확인
-                </div>
-                <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-foreground">
-                  {overallAccuracyPct}%
-                </div>
-                <div className="mt-1 font-mono text-[11px] tabular-nums text-tertiary">
-                  {correctTrials}/{totalTrials} · {totalWrongFinal} miss · {totalTimeouts} T/O
-                </div>
-              </div>
-
-              <div className="p-4">
-                <div className="font-mono text-[10px] uppercase tracking-[0.06em] text-muted-foreground">
-                  Reaction Time · 반응
-                </div>
-                <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-brand">
-                  {overallMeanRt > 0 ? `${overallMeanRt} ms` : '—'}
-                </div>
-                <div className="mt-1 font-mono text-[11px] tabular-nums text-tertiary">
-                  Median · 중앙값 {overallMedianRt > 0 ? `${overallMedianRt} ms` : '—'}
-                </div>
-              </div>
-
-              <div className="p-4">
-                <div className="font-mono text-[10px] uppercase tracking-[0.06em] text-muted-foreground">
-                  {hasAlarmComparison ? 'Alarm Saved · 단축' : 'Avg Alarm · 경보'}
+                  Alarm Saved · 경보 단축
                 </div>
                 <div
                   className={`mt-1 font-mono text-2xl font-semibold tabular-nums ${
@@ -294,203 +322,288 @@ export const StudyCompleteView: React.FC<StudyCompleteViewProps> = ({
                     ? alarmSavedPct >= 0
                       ? `-${alarmSavedPct}%`
                       : `+${Math.abs(alarmSavedPct)}%`
-                    : `${overallAvgAlarm} ms`}
+                    : `${p2AvgAlarm} ms`}
                 </div>
                 <div className="mt-1 font-mono text-[11px] tabular-nums text-tertiary">
-                  {hasAlarmComparison
-                    ? `${alarmSavedMs} ms saved/trial`
-                    : 'Across all blocks'}
+                  {hasAlarmComparison ? `${alarmSavedMs} ms saved/trial` : 'Avg alarm duration'}
                 </div>
               </div>
+
+              <div className="p-4">
+                <div className="font-mono text-[10px] uppercase tracking-[0.06em] text-muted-foreground">
+                  Mean Alarm Dur · 평균 경보
+                </div>
+                <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-foreground">
+                  {p2AvgAlarm} ms
+                </div>
+                <div className="mt-1 font-mono text-[11px] tabular-nums text-tertiary">
+                  Across Part 2 blocks
+                </div>
+              </div>
+
+              <div className="p-4">
+                <div className="font-mono text-[10px] uppercase tracking-[0.06em] text-muted-foreground">
+                  Wasted Blare · 잔여 경보
+                </div>
+                <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-warning">
+                  {p2AvgWasted} ms
+                </div>
+                <div className="mt-1 font-mono text-[11px] tabular-nums text-tertiary">
+                  Post-verification mean
+                </div>
+              </div>
+
+              <div className="p-4">
+                <div className="font-mono text-[10px] uppercase tracking-[0.06em] text-muted-foreground">
+                  Mean Gaze RT · 평균 반응
+                </div>
+                <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-brand">
+                  {p2MeanRt > 0 ? `${p2MeanRt} ms` : '—'}
+                </div>
+                <div className="mt-1 font-mono text-[11px] tabular-nums text-tertiary">
+                  Verified mirror check
+                </div>
+              </div>
+            </div>
+
+            {/* Per-System Part 2 Breakdown */}
+            <div
+              className={`grid grid-cols-1 divide-y divide-border overflow-hidden rounded-[10px] border border-border bg-background/50 sm:divide-x sm:divide-y-0 ${
+                part2Order.length >= 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'
+              }`}
+            >
+              {part2Order.map((cond, idx) => {
+                const trials = part2Trials.filter((t) => t.condition === cond);
+                const correctCount = trials.filter((t) => t.is_correct).length;
+                const resolvedPct = trials.length ? Math.round((correctCount / trials.length) * 1000) / 10 : 0;
+                const firstGlanceOk = trials.filter(
+                  (t) => t.is_correct && (t.wrong_attempts_count ?? 0) === 0
+                ).length;
+                const firstGlanceAcc = trials.length
+                  ? Math.round((firstGlanceOk / trials.length) * 1000) / 10
+                  : 0;
+                const rts = trials
+                  .map((t) => t.confirmed_rt_ms)
+                  .filter((v): v is number => typeof v === 'number' && v >= 0);
+                const avgRt = rts.length ? Math.round(rts.reduce((a, b) => a + b, 0) / rts.length) : 0;
+                const avgDur = trials.length
+                  ? Math.round(trials.reduce((a, b) => a + b.alarm_duration_ms, 0) / trials.length)
+                  : 0;
+                const avgWasted = trials.length
+                  ? Math.round(trials.reduce((a, b) => a + b.wasted_alarm_ms, 0) / trials.length)
+                  : 0;
+                const avgBeeps = trials.length
+                  ? (trials.reduce((a, b) => a + b.beep_pulse_count, 0) / trials.length).toFixed(1)
+                  : '0.0';
+                const avgEyesOff = trials.length
+                  ? Math.round(trials.reduce((a, b) => a + b.eyes_off_road_ms, 0) / trials.length)
+                  : 0;
+                const wrongGlances = trials.reduce((sum, t) => sum + (t.wrong_attempts_count ?? 0), 0);
+                const timeouts = trials.filter((t) => t.response_zone === 'TIMEOUT').length;
+                const orderedTrials = [...trials].sort((a, b) => a.trial_index - b.trial_index);
+                const condOrder = trials[0]?.condition_order ?? idx + 1;
+                const meta = CONDITION_META[cond];
+
+                return (
+                  <div key={cond} className="flex flex-col gap-3 p-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <div className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.06em] text-foreground">
+                          {meta.shortLabel}
+                        </div>
+                        <div className="text-[11px] text-muted-foreground">{meta.shortLabelKo}</div>
+                      </div>
+                      <span className="rounded border border-border bg-card px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                        #{condOrder}
+                      </span>
+                    </div>
+
+                    {/* Primary Alarm & 1st-Glance Row */}
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <div className="font-mono text-[9.5px] uppercase text-tertiary">
+                          Alarm Dur · 경보 지속
+                        </div>
+                        <div
+                          className="mt-0.5 font-mono text-2xl font-semibold tabular-nums"
+                          style={{ color: meta.accentColor }}
+                        >
+                          {avgDur}
+                          <span className="ml-0.5 text-xs font-normal text-muted-foreground">ms</span>
+                        </div>
+                        <div className="font-mono text-[10.5px] tabular-nums text-tertiary">
+                          {avgWasted} ms wasted
+                        </div>
+                      </div>
+                      <div>
+                        <div className="font-mono text-[9.5px] uppercase text-tertiary">
+                          1st-Glance / Resolved
+                        </div>
+                        <div className="mt-0.5 font-mono text-2xl font-semibold tabular-nums text-foreground">
+                          {firstGlanceOk}/{trials.length}
+                        </div>
+                        <div className="font-mono text-[10.5px] tabular-nums text-tertiary">
+                          {firstGlanceAcc}% clean · {resolvedPct}% resolved
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="h-[3px] w-full overflow-hidden rounded-full bg-border">
+                      <div
+                        className="h-full"
+                        style={{ width: `${resolvedPct}%`, backgroundColor: meta.accentColor }}
+                      />
+                    </div>
+
+                    {/* Per-Trial Outcome Strip */}
+                    {orderedTrials.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1">
+                        {orderedTrials.map((t) => {
+                          const isClean = t.is_correct && (t.wrong_attempts_count ?? 0) === 0;
+                          const isRetried = t.is_correct && (t.wrong_attempts_count ?? 0) > 0;
+                          const badgeClass = isClean
+                            ? 'border-success/40 bg-success/10 text-success'
+                            : isRetried
+                              ? 'border-warning/40 bg-warning/10 text-warning'
+                              : 'border-danger/40 bg-danger/10 text-danger';
+                          const tooltip = `T${t.trial_index}: Target ${t.target_zone} → ${t.response_zone}${
+                            t.confirmed_rt_ms !== null ? ` (${t.confirmed_rt_ms} ms)` : ''
+                          }${t.wrong_attempts_count ? ` · ${t.wrong_attempts_count} wrong glance(s)` : ''}`;
+                          return (
+                            <span
+                              key={t.trial_index}
+                              title={tooltip}
+                              className={`inline-flex items-center gap-0.5 rounded border px-1 py-0.5 font-mono text-[9.5px] tabular-nums ${badgeClass}`}
+                            >
+                              <span>T{t.trial_index}</span>
+                              {isClean ? (
+                                <Check size={9} strokeWidth={2.2} />
+                              ) : isRetried ? (
+                                <RotateCcw size={9} strokeWidth={2.2} />
+                              ) : (
+                                <X size={9} strokeWidth={2.2} />
+                              )}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {/* Tabular Breakdown Rows */}
+                    <div className="divide-y divide-border border-t border-border pt-1 font-mono text-[11px] tabular-nums">
+                      <div className="flex items-center justify-between py-1.5">
+                        <span className="text-muted-foreground">Avg Gaze RT · 평균 반응</span>
+                        <span className="text-foreground">{avgRt > 0 ? `${avgRt} ms` : '—'}</span>
+                      </div>
+                      <div className="flex items-center justify-between py-1.5">
+                        <span className="text-muted-foreground">Beeps · 경보음 횟수</span>
+                        <span className="text-foreground">{avgBeeps} / trial</span>
+                      </div>
+                      <div className="flex items-center justify-between py-1.5">
+                        <span className="text-muted-foreground">Glance Retries / T/O</span>
+                        <span className={wrongGlances + timeouts === 0 ? 'text-success' : 'text-foreground'}>
+                          {wrongGlances} wrong glances · {timeouts} unanswered
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between py-1.5">
+                        <span className="text-muted-foreground">Eyes Off · 전방 이탈</span>
+                        <span className="text-foreground">{avgEyesOff} ms</span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}
 
-        {/* Unified Closed-Loop Systems Debrief */}
-        <div className="space-y-2">
-          <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-tertiary">
-            {hasPart1Trials
-              ? 'Part 2 Debrief · Alarm Duration & Wasted Post-Glance Blare'
-              : 'Per-System Breakdown · 시스템별 상세 결과'}
+        {/* Part 1 Subjective Ratings Summary (0-10) */}
+        {part1Surveys.length > 0 && (
+          <div className="space-y-2">
+            <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-tertiary">
+              Part 1 Ratings · 1단계 오디오 평가 (0–10)
+            </div>
+            <div className="overflow-x-auto rounded-[10px] border border-border bg-background/50">
+              <table className="w-full border-collapse text-left text-xs">
+                <thead>
+                  <tr className="border-b border-border bg-popover/40">
+                    <th className="px-4 py-2.5 font-mono text-[10px] font-medium uppercase tracking-[0.06em] text-muted-foreground">
+                      Dimension · 평가 항목
+                    </th>
+                    {part1Order.map((cond) => {
+                      const meta = CONDITION_META[cond];
+                      return (
+                        <th
+                          key={cond}
+                          className="px-3 py-2.5 text-right font-mono text-[10px] font-medium uppercase tracking-[0.06em]"
+                          style={{ color: meta.accentColor }}
+                        >
+                          <div>{meta.shortLabel}</div>
+                          <div className="text-[9.5px] font-normal text-tertiary">
+                            {meta.shortLabelKo}
+                          </div>
+                        </th>
+                      );
+                    })}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {part1Questions.map((q) => {
+                    const rowScores = part1Order.map((cond) => {
+                      const match = part1Surveys.find(
+                        (s) => s.condition === cond && s.question_id === q.id
+                      );
+                      return match ? match.final_score : null;
+                    });
+                    const numericScores = rowScores.filter((v): v is number => v !== null);
+                    const bestScore =
+                      numericScores.length > 1
+                        ? q.lowerIsBetter
+                          ? Math.min(...numericScores)
+                          : Math.max(...numericScores)
+                        : null;
+
+                    return (
+                      <tr key={q.id}>
+                        <td className="px-4 py-2.5">
+                          <div className="font-medium text-foreground">
+                            {q.category} · {q.categoryKo}
+                          </div>
+                          <div className="text-[10.5px] text-tertiary">
+                            {q.lowerIsBetter
+                              ? 'Lower is better · 낮을수록 좋음'
+                              : 'Higher is better · 높을수록 좋음'}
+                          </div>
+                        </td>
+                        {part1Order.map((cond, cIdx) => {
+                          const score = rowScores[cIdx];
+                          const isBest =
+                            score !== null && bestScore !== null && Math.abs(score - bestScore) < 0.05;
+                          return (
+                            <td
+                              key={cond}
+                              className={`px-3 py-2.5 text-right font-mono text-sm tabular-nums ${
+                                isBest ? 'font-semibold text-success' : 'text-foreground'
+                              }`}
+                            >
+                              {score !== null ? score.toFixed(1) : '—'}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
-          <div
-            className={`grid grid-cols-1 divide-y divide-border overflow-hidden rounded-[10px] border border-border bg-background/50 sm:divide-x sm:divide-y-0 ${
-              part2Order.length >= 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'
-            }`}
-          >
-            {part2Order.map((cond, idx) => {
-              const trials = sessionBundle.trials.filter((t) => t.part === 2 && t.condition === cond);
-              const correctCount = trials.filter((t) => t.is_correct).length;
-              const accPct = trials.length ? Math.round((correctCount / trials.length) * 1000) / 10 : 0;
-              const firstGlanceOk = trials.filter(
-                (t) => t.is_correct && (t.wrong_attempts_count ?? 0) === 0
-              ).length;
-              const firstGlanceAcc = trials.length
-                ? Math.round((firstGlanceOk / trials.length) * 1000) / 10
-                : 0;
-              const rts = trials
-                .map((t) => t.confirmed_rt_ms)
-                .filter((v): v is number => typeof v === 'number' && v >= 0);
-              const avgRt = rts.length ? Math.round(rts.reduce((a, b) => a + b, 0) / rts.length) : 0;
-              const medRt = rts.length ? Math.round(medianOf(rts)) : 0;
-              const avgDur = trials.length
-                ? Math.round(trials.reduce((a, b) => a + b.alarm_duration_ms, 0) / trials.length)
-                : 0;
-              const avgWasted = trials.length
-                ? Math.round(trials.reduce((a, b) => a + b.wasted_alarm_ms, 0) / trials.length)
-                : 0;
-              const avgBeeps = trials.length
-                ? (trials.reduce((a, b) => a + b.beep_pulse_count, 0) / trials.length).toFixed(1)
-                : '0.0';
-              const avgEyesOff = trials.length
-                ? Math.round(trials.reduce((a, b) => a + b.eyes_off_road_ms, 0) / trials.length)
-                : 0;
-              const wrongChecks = trials.reduce((sum, t) => sum + (t.wrong_attempts_count ?? 0), 0);
-              const timeouts = trials.filter((t) => t.response_zone === 'TIMEOUT').length;
-              const retriedHits = trials.filter(
-                (t) => t.is_correct && (t.wrong_attempts_count ?? 0) > 0
-              ).length;
-              const answeredCount = trials.length - timeouts;
-              const answeredPct = trials.length
-                ? Math.round((answeredCount / trials.length) * 1000) / 10
-                : 0;
-              const showResolvedMetric = cond === 'GAZE_CONTINGENT_3D' || retriedHits > 0;
-              const orderedTrials = [...trials].sort((a, b) => a.trial_index - b.trial_index);
-              const lrRev = trials.filter((t) => t.is_left_right_reversal).length;
-              const condOrder = trials[0]?.condition_order ?? idx + 1;
-              const meta = CONDITION_META[cond];
+        )}
 
-              return (
-                <div key={cond} className="flex flex-col gap-3 p-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <div className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.06em] text-foreground">
-                        {meta.shortLabel}
-                      </div>
-                      <div className="text-[11px] text-muted-foreground">{meta.shortLabelKo}</div>
-                    </div>
-                    <span className="rounded border border-border bg-card px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
-                      #{condOrder}
-                    </span>
-                  </div>
-
-                  {/* Primary 1st-Try & Secondary Resolution Row */}
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <div className="font-mono text-[9.5px] uppercase text-tertiary">
-                        1st-Try Correct · 첫 시도
-                      </div>
-                      <div
-                        className="mt-0.5 font-mono text-2xl font-semibold tabular-nums"
-                        style={{ color: meta.accentColor }}
-                      >
-                        {firstGlanceAcc}%
-                      </div>
-                      <div className="font-mono text-[10.5px] tabular-nums text-tertiary">
-                        {firstGlanceOk}/{trials.length} clean
-                      </div>
-                    </div>
-                    <div>
-                      <div className="font-mono text-[9.5px] uppercase text-tertiary">
-                        {showResolvedMetric ? 'Resolved · 확인률' : 'Answered · 응답률'}
-                      </div>
-                      <div className="mt-0.5 font-mono text-2xl font-semibold tabular-nums text-foreground">
-                        {showResolvedMetric ? accPct : answeredPct}%
-                      </div>
-                      <div className="font-mono text-[10.5px] tabular-nums text-tertiary">
-                        {showResolvedMetric
-                          ? `${correctCount}/${trials.length} (${retriedHits} retry)`
-                          : `${answeredCount}/${trials.length} locked`}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Hairline 1st-Try Accuracy Bar */}
-                  <div className="h-[3px] w-full overflow-hidden rounded-full bg-border">
-                    <div
-                      className="h-full"
-                      style={{ width: `${firstGlanceAcc}%`, backgroundColor: meta.accentColor }}
-                    />
-                  </div>
-
-                  {/* Per-Trial Outcome Strip */}
-                  {orderedTrials.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-1">
-                      {orderedTrials.map((t) => {
-                        const isClean = t.is_correct && (t.wrong_attempts_count ?? 0) === 0;
-                        const isRetried = t.is_correct && (t.wrong_attempts_count ?? 0) > 0;
-                        const badgeClass = isClean
-                          ? 'border-success/40 bg-success/10 text-success'
-                          : isRetried
-                            ? 'border-warning/40 bg-warning/10 text-warning'
-                            : 'border-danger/40 bg-danger/10 text-danger';
-                        const tooltip = `T${t.trial_index}: Target ${t.target_zone} → ${t.response_zone}${
-                          t.confirmed_rt_ms !== null ? ` (${t.confirmed_rt_ms} ms)` : ''
-                        }${t.wrong_attempts_count ? ` · ${t.wrong_attempts_count} wrong` : ''}`;
-                        return (
-                          <span
-                            key={t.trial_index}
-                            title={tooltip}
-                            className={`inline-flex items-center gap-0.5 rounded border px-1 py-0.5 font-mono text-[9.5px] tabular-nums ${badgeClass}`}
-                          >
-                            <span>T{t.trial_index}</span>
-                            {isClean ? (
-                              <Check size={9} strokeWidth={2.2} />
-                            ) : isRetried ? (
-                              <RotateCcw size={9} strokeWidth={2.2} />
-                            ) : (
-                              <X size={9} strokeWidth={2.2} />
-                            )}
-                          </span>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  {/* Tabular Breakdown Rows */}
-                  <div className="divide-y divide-border border-t border-border pt-1 font-mono text-[11px] tabular-nums">
-                    <div className="flex items-center justify-between py-1.5">
-                      <span className="text-muted-foreground">RT (Avg/Med) · 반응</span>
-                      <span className="text-foreground">
-                        {avgRt > 0 ? `${avgRt} / ${medRt} ms` : '—'}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between py-1.5">
-                      <span className="text-muted-foreground">Alarm Dur · 경보 지속</span>
-                      <span className="text-foreground">{avgDur} ms</span>
-                    </div>
-                    <div className="flex items-center justify-between py-1.5">
-                      <span className="text-muted-foreground">Wasted · 잔여 경보</span>
-                      <span className={avgWasted === 0 ? 'text-success' : 'text-warning'}>
-                        {avgWasted} ms
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between py-1.5">
-                      <span className="text-muted-foreground">Beeps · 경보음</span>
-                      <span className="text-foreground">{avgBeeps} / trial</span>
-                    </div>
-                    <div className="flex items-center justify-between py-1.5">
-                      <span className="text-muted-foreground">Errors · 오탐/초과</span>
-                      <span className={wrongChecks + timeouts === 0 ? 'text-success' : 'text-foreground'}>
-                        {wrongChecks} wrong · {timeouts} T/O{lrRev > 0 ? ` · ${lrRev} L↔R` : ''}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between py-1.5">
-                      <span className="text-muted-foreground">Eyes Off · 전방 이탈</span>
-                      <span className="text-foreground">{avgEyesOff} ms</span>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Subjective Ratings Summary (0-10) */}
+        {/* Part 2 Subjective Ratings Summary (0-10) */}
         {part2Surveys.length > 0 && (
           <div className="space-y-2">
             <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-tertiary">
-              Your Ratings · 설문 평가 요약 (0–10)
+              Part 2 Ratings · 2단계 경보 시스템 평가 (0–10)
             </div>
             <div className="overflow-x-auto rounded-[10px] border border-border bg-background/50">
               <table className="w-full border-collapse text-left text-xs">

@@ -14,6 +14,7 @@ export interface PersistentFeedbackState {
 export interface StudyTrialProgress {
   current: number;
   total: number;
+  part?: 1 | 2;
   conditionLabel: string;
   conditionLabelKo: string;
   gazeMuteEnabled: boolean;

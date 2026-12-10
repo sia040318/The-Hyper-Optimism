@@ -460,9 +460,9 @@ export const GameWindow = forwardRef<GameWindowHandle, GameWindowProps>(
         <div ref={containerRef} className="absolute inset-0 h-full w-full overflow-hidden" />
 
         {/* Interactive Automotive Mirror Frames matching WebGL Scissor Viewports */}
-        {renderMirrorBezel('rear', 'REAR_MIRROR', 'REAR', '4', mirrorRects.rear, true)}
-        {renderMirrorBezel('left', 'LEFT_MIRROR', 'L', '1', mirrorRects.left)}
-        {renderMirrorBezel('right', 'RIGHT_MIRROR', 'R', '3', mirrorRects.right)}
+        {renderMirrorBezel('rear', 'REAR_MIRROR', 'REAR', isStudyMode ? 'S' : '4', mirrorRects.rear, true)}
+        {renderMirrorBezel('left', 'LEFT_MIRROR', 'L', isStudyMode ? 'A' : '1', mirrorRects.left)}
+        {renderMirrorBezel('right', 'RIGHT_MIRROR', 'R', isStudyMode ? 'D' : '3', mirrorRects.right)}
 
         {/* Restrained Collision Border Overlay */}
         {hud.collisionWarning && (
@@ -739,7 +739,7 @@ export const GameWindow = forwardRef<GameWindowHandle, GameWindowProps>(
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1 rounded border border-border bg-secondary px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-                    <EyeOff size={10} /> KEYS 1/4/3 · 3s
+                    <EyeOff size={10} /> {studyTrialProgress.part === 1 ? 'KEYS A/S/D' : 'FIXED 3s'}
                   </span>
                 )
               )}

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   CONDITION_META,
+  Part1Condition,
   Part2Condition,
   STUDY_PARAMETERS
 } from '../../config/studyConfig';
@@ -37,7 +38,8 @@ interface StudyCalibrationStepProps {
   onSuggestNextId: () => void;
   studyPasscode: string;
   onStudyPasscodeChange: (token: string) => void;
-  conditionOrder: Part2Condition[];
+  part1Order: Part1Condition[];
+  part2Order: Part2Condition[];
   audioOutputLabel: string;
   volume: number;
   onVolumeChange: (vol: number) => void;
@@ -80,7 +82,8 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
   onSuggestNextId,
   studyPasscode,
   onStudyPasscodeChange,
-  conditionOrder,
+  part1Order,
+  part2Order,
   audioOutputLabel,
   volume,
   onVolumeChange,
@@ -220,7 +223,7 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
             </div>
 
             <div className="font-mono text-[11px] tabular-nums text-muted-foreground">
-              {conditionOrder.length} Systems × {STUDY_PARAMETERS.part2TrialsPerCondition} Trials · 3개 시스템 · ~2.5 min
+              Part 1: {part1Order.length}×{STUDY_PARAMETERS.part1TrialsPerCondition} (A/S/D) · Part 2: {part2Order.length}×{STUDY_PARAMETERS.part2TrialsPerCondition} (Gaze) · ~3 min
             </div>
           </div>
 
@@ -339,11 +342,11 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
               </button>
             </div>
 
-            {/* Unified Task Overview */}
+            {/* 2-Part Study Task Overview */}
             <div className="space-y-2 border-t border-border pt-4">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-tertiary">
-                  Unified Highway Task · 실험 과제 안내
+                  2-Part Car-Free Task · 2단계 실험 안내
                 </span>
                 <Button
                   type="button"
@@ -356,10 +359,14 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
                 </Button>
               </div>
               <p className="text-xs leading-relaxed text-muted-foreground">
-                Cruise on highway autopilot at 100 km/h across <strong className="font-medium text-foreground">3 short alert systems</strong> ({STUDY_PARAMETERS.part2TrialsPerCondition} hazards each). When an alert sounds, glance at the <strong className="font-medium text-foreground">Left, Rear, or Right mirror</strong> to verify the hazard vehicle, then rate the system.
+                <strong className="font-medium text-foreground">Part 1 (Audio Localization):</strong> Listen on a car-free highway and press{' '}
+                <strong className="font-medium text-foreground">A (Left), S (Rear), D (Right)</strong> or click the mirror.{' '}
+                <strong className="font-medium text-foreground">Part 2 (Gaze Auto-Mute):</strong> Look directly at the matching mirror with your eyes.
               </p>
               <p className="text-[11.5px] leading-relaxed text-tertiary">
-                시속 100 km/h 자율주행 상태에서 <strong className="font-medium text-muted-foreground">3가지 경보 시스템</strong>(각 {STUDY_PARAMETERS.part2TrialsPerCondition}회)을 순서대로 체험합니다. 경보음이 울리면 해당 방향의 <strong className="font-medium text-muted-foreground">좌측·후방·우측 미러</strong>를 바라보아 위험 차량을 확인한 뒤 설문을 평가해 주세요.
+                <strong className="font-medium text-muted-foreground">1단계 (오디오 방향 인지):</strong> 차량이 없는 도로에서 소리를 듣고{' '}
+                <strong className="font-medium text-muted-foreground">A(좌)·S(후)·D(우)</strong> 키 또는 미러를 클릭하세요.{' '}
+                <strong className="font-medium text-muted-foreground">2단계 (시선 연동 해제):</strong> 눈으로 해당 미러를 바라보세요.
               </p>
             </div>
           </div>
@@ -488,29 +495,34 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
                   </div>
 
                   {isWebcamRunning && (
-                    <div className="grid grid-cols-3 gap-2 font-mono text-[10.5px]">
-                      {[
-                        { zone: 'LEFT_MIRROR' as const, label: 'Left · 좌측', seen: testLeftSeen },
-                        { zone: 'REAR_MIRROR' as const, label: 'Rear · 후방', seen: testRearSeen },
-                        { zone: 'RIGHT_MIRROR' as const, label: 'Right · 우측', seen: testRightSeen }
-                      ].map((item) => {
-                        const active = currentGaze === item.zone;
-                        return (
-                          <div
-                            key={item.zone}
-                            className={`flex items-center justify-center gap-1.5 rounded-md border px-2 py-1 transition-colors ${
-                              active
-                                ? 'border-brand/50 bg-brand/10 text-brand'
-                                : item.seen
-                                  ? 'border-success/35 bg-success/10 text-success'
-                                  : 'border-border bg-background/50 text-muted-foreground'
-                            }`}
-                          >
-                            {item.seen ? <CheckCircle2 size={11} /> : <Circle size={11} />}
-                            <span>{item.label}</span>
-                          </div>
-                        );
-                      })}
+                    <div className="space-y-1.5">
+                      <div className="grid grid-cols-3 gap-2 font-mono text-[10.5px]">
+                        {[
+                          { zone: 'LEFT_MIRROR' as const, label: 'Left · 좌측', seen: testLeftSeen },
+                          { zone: 'REAR_MIRROR' as const, label: 'Rear · 후방', seen: testRearSeen },
+                          { zone: 'RIGHT_MIRROR' as const, label: 'Right · 우측', seen: testRightSeen }
+                        ].map((item) => {
+                          const active = currentGaze === item.zone;
+                          return (
+                            <div
+                              key={item.zone}
+                              className={`flex items-center justify-center gap-1.5 rounded-md border px-2 py-1 transition-colors ${
+                                active
+                                  ? 'border-brand/50 bg-brand/10 text-brand'
+                                  : item.seen
+                                    ? 'border-success/35 bg-success/10 text-success'
+                                    : 'border-border bg-background/50 text-muted-foreground'
+                              }`}
+                            >
+                              {item.seen ? <CheckCircle2 size={11} /> : <Circle size={11} />}
+                              <span>{item.label}</span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                      <p className="text-[11px] text-tertiary">
+                        Test all 3 mirrors after centering — for <strong className="text-muted-foreground">Rear</strong>, glance slightly up toward the top-center bezel. · 보정 후 좌·상단 중앙(후방)·우 미러를 한 번씩 확인해 보세요.
+                      </p>
                     </div>
                   )}
                 </div>
@@ -521,15 +533,12 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
                   </div>
                   <p>
                     Mirror verification uses{' '}
-                    <kbd className="rounded border border-border bg-secondary px-1.5 py-0.5 font-mono text-[11px] text-foreground">1</kbd> /{' '}
                     <kbd className="rounded border border-border bg-secondary px-1.5 py-0.5 font-mono text-[11px] text-foreground">A</kbd> Left,{' '}
-                    <kbd className="rounded border border-border bg-secondary px-1.5 py-0.5 font-mono text-[11px] text-foreground">4</kbd> /{' '}
                     <kbd className="rounded border border-border bg-secondary px-1.5 py-0.5 font-mono text-[11px] text-foreground">S</kbd> Rear,{' '}
-                    <kbd className="rounded border border-border bg-secondary px-1.5 py-0.5 font-mono text-[11px] text-foreground">3</kbd> /{' '}
-                    <kbd className="rounded border border-border bg-secondary px-1.5 py-0.5 font-mono text-[11px] text-foreground">D</kbd> Right, or clicking mirrors directly.
+                    <kbd className="rounded border border-border bg-secondary px-1.5 py-0.5 font-mono text-[11px] text-foreground">D</kbd> Right (or Arrow keys), or clicking mirrors directly.
                   </p>
                   <p className="text-[11px] text-tertiary">
-                    키보드 <span className="font-mono text-foreground">1/A</span>(좌측), <span className="font-mono text-foreground">4/S</span>(후방), <span className="font-mono text-foreground">3/D</span>(우측) 또는 화면의 미러를 직접 클릭하여 응답하세요.
+                    키보드 <span className="font-mono text-foreground">A</span>(좌측), <span className="font-mono text-foreground">S</span>(후방), <span className="font-mono text-foreground">D</span>(우측) 또는 화면의 미러를 직접 클릭하여 응답하세요.
                   </p>
                 </div>
               )}
@@ -571,8 +580,9 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
                   <div className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-muted-foreground">
                     Latin Square Order ({normalizedPid || participantId})
                   </div>
-                  <div className="font-mono text-[11px] text-foreground">
-                    {conditionOrder.map((c) => CONDITION_META[c].shortLabel).join(' → ')}
+                  <div className="space-y-0.5 font-mono text-[11px] text-foreground">
+                    <div>P1: {part1Order.map((c) => CONDITION_META[c].shortLabel).join(' → ')}</div>
+                    <div>P2: {part2Order.map((c) => CONDITION_META[c].shortLabel).join(' → ')}</div>
                   </div>
                 </div>
               </div>

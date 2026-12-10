@@ -143,7 +143,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
   const [importedSessions, setImportedSessions] = useState<AdminSessionRecord[]>([]);
   const [includeLocalFallback, setIncludeLocalFallback] = useState(() => loadAllLocalSessions().length > 0);
   const [excludeTestRuns, setExcludeTestRuns] = useState(true);
-  const [cohortFilter, setCohortFilter] = useState<'ALL' | 'V1' | 'V2'>('ALL');
+  const [cohortFilter, setCohortFilter] = useState<'ALL' | 'V3' | 'V2' | 'V1'>('ALL');
   const [datePreset, setDatePreset] = useState<DatePreset>('ALL');
   const [fromDateTime, setFromDateTime] = useState('');
   const [toDateTime, setToDateTime] = useState('');
@@ -325,6 +325,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
     () =>
       mergedAllSessions.filter((s) => {
         if (excludeTestRuns && s.participant_id === 'P_00') return false;
+        if (cohortFilter === 'V3') return s.study_version === 'v3_split';
         if (cohortFilter === 'V1') return !s.study_version || s.study_version === 'v1';
         if (cohortFilter === 'V2') {
           return s.study_version === 'v2' || s.study_version === 'v2_unified';
@@ -352,9 +353,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
     const filtered = baseCohortSessions.filter((s) => {
       if (completedOnly) {
         const isDone =
-          s.study_version === 'v2_unified'
-            ? Boolean(s.part2_completed)
-            : Boolean(s.part1_completed || s.part2_completed);
+          s.study_version === 'v3_split'
+            ? Boolean(s.part1_completed && s.part2_completed)
+            : s.study_version === 'v2_unified'
+              ? Boolean(s.part2_completed)
+              : Boolean(s.part1_completed || s.part2_completed);
         if (!isDone) return false;
       }
 
@@ -1030,8 +1033,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
             {(
               [
                 { id: 'ALL' as const, label: 'All' },
-                { id: 'V1' as const, label: 'v1 Pilot' },
-                { id: 'V2' as const, label: 'v2 Unified' }
+                { id: 'V3' as const, label: 'v3 Formal' },
+                { id: 'V2' as const, label: 'v2 Pilot' },
+                { id: 'V1' as const, label: 'v1 Pilot' }
               ] as const
             ).map((opt) => (
               <button
@@ -1728,7 +1732,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
                   {(hasPart1Data ? part1Conditions : activeP2Conditions).map((cond) => {
                     const matrix = buildConfusionMatrix(displaySessions, cond, hasPart1Data ? 1 : 2);
                     const meta = CONDITION_META[cond];
-                    const rowZones = hasPart1Data ? ZONES_ORDER : MIRROR_ZONES_ORDER;
+                    const hasFrontTrials =
+                      hasPart1Data &&
+                      displaySessions.some((s) =>
+                        (s.trials || []).some(
+                          (t) =>
+                            t.part === 1 &&
+                            (t.target_zone === 'FRONT_WINDSHIELD' ||
+                              t.response_zone === 'FRONT_WINDSHIELD')
+                        )
+                      );
+                    const rowZones = hasFrontTrials ? ZONES_ORDER : MIRROR_ZONES_ORDER;
                     const cols = [...rowZones, 'TIMEOUT'] as const;
                     return (
                       <div key={cond} className="rounded-[10px] border border-border bg-card p-4">
@@ -2064,6 +2078,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
                       const p1Blocks = (s.completed_blocks || []).filter((b) => b.startsWith('PART1#')).length;
                       const p2Blocks = (s.completed_blocks || []).filter((b) => b.startsWith('PART2#')).length;
                       const isUnifiedV2 = s.study_version === 'v2_unified';
+                      const isSplitV3 = s.study_version === 'v3_split';
                       const expectedP2 = Math.max(
                         isUnifiedV2 ? 3 : 2,
                         s.part2_condition_order?.length || (isUnifiedV2 ? 3 : 2)
@@ -2081,7 +2096,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
                             <span>{s.participant_id}</span>
                             {s.study_version && (
                               <span className="ml-1.5 rounded border border-border px-1 py-0.5 text-[9px] font-normal text-muted-foreground">
-                                {isUnifiedV2 ? 'v2' : s.study_version}
+                                {isSplitV3 ? 'v3' : isUnifiedV2 ? 'v2' : s.study_version}
                               </span>
                             )}
                           </td>
