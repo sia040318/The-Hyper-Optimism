@@ -82,19 +82,19 @@ export const EvaluationModal: React.FC<EvaluationModalProps> = ({
     }
   }, [isOpen]);
 
-  // Keyboard handler for trial responses (supports both 1/2/3/4 and WASD/Arrows)
+  // Keyboard handler for trial responses (A/S/D, W, and arrow keys)
   useEffect(() => {
     if (!isOpen || state !== 'WAITING_FOR_RESPONSE') return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
       let response: ProxyTarget | null = null;
-      if (e.key === '1' || e.key === 'a' || e.key === 'A' || e.key === 'ArrowLeft')
+      if (e.key === 'a' || e.key === 'A' || e.key === 'ArrowLeft')
         response = 'LEFT_MIRROR';
-      if (e.key === '3' || e.key === 'd' || e.key === 'D' || e.key === 'ArrowRight')
+      if (e.key === 'd' || e.key === 'D' || e.key === 'ArrowRight')
         response = 'RIGHT_MIRROR';
-      if (e.key === '4' || e.key === 's' || e.key === 'S' || e.key === 'ArrowDown')
+      if (e.key === 's' || e.key === 'S' || e.key === 'ArrowDown')
         response = 'REAR_MIRROR';
-      if (e.key === '2' || e.key === 'w' || e.key === 'W' || e.key === 'ArrowUp')
+      if (e.key === 'w' || e.key === 'W' || e.key === 'ArrowUp')
         response = 'FRONT_WINDSHIELD';
 
       if (response) {
@@ -334,16 +334,16 @@ export const EvaluationModal: React.FC<EvaluationModalProps> = ({
                   <li>Immediately press the matching key or click the target button:</li>
                   <ul style={{ paddingLeft: 16 }}>
                     <li>
-                      <strong>Key 1 / A / ←</strong> : Left Side Mirror (-90°)
+                      <strong>Key A / ←</strong> : Left Side Mirror (-90°)
                     </li>
                     <li>
-                      <strong>Key 3 / D / →</strong> : Right Side Mirror (+90°)
+                      <strong>Key D / →</strong> : Right Side Mirror (+90°)
                     </li>
                     <li>
-                      <strong>Key 4 / S / ↓</strong> : Rear-View Mirror (180°)
+                      <strong>Key S / ↓</strong> : Rear-View Mirror (180°)
                     </li>
                     <li>
-                      <strong>Key 2 / W / ↑</strong> : Forward Windshield (0°)
+                      <strong>Key W / ↑</strong> : Forward Windshield (0°)
                     </li>
                   </ul>
                 </ul>
@@ -407,7 +407,7 @@ export const EvaluationModal: React.FC<EvaluationModalProps> = ({
                   onClick={() => handleUserResponse('LEFT_MIRROR')}
                   style={{ height: 50, fontSize: 13 }}
                 >
-                  ◀ Left Mirror (1 / A / ←)
+                  ◀ Left Mirror (A / ←)
                 </button>
                 <button
                   className="btn btn-accent"
@@ -415,7 +415,7 @@ export const EvaluationModal: React.FC<EvaluationModalProps> = ({
                   onClick={() => handleUserResponse('RIGHT_MIRROR')}
                   style={{ height: 50, fontSize: 13 }}
                 >
-                  Right Mirror (3 / D / →) ▶
+                  Right Mirror (D / →) ▶
                 </button>
                 <button
                   className="btn btn-accent"
@@ -423,7 +423,7 @@ export const EvaluationModal: React.FC<EvaluationModalProps> = ({
                   onClick={() => handleUserResponse('REAR_MIRROR')}
                   style={{ height: 50, fontSize: 13 }}
                 >
-                  ▼ Rear Mirror (4 / S / ↓)
+                  ▼ Rear Mirror (S / ↓)
                 </button>
                 <button
                   className="btn btn-accent"
@@ -431,7 +431,7 @@ export const EvaluationModal: React.FC<EvaluationModalProps> = ({
                   onClick={() => handleUserResponse('FRONT_WINDSHIELD')}
                   style={{ height: 50, fontSize: 13 }}
                 >
-                  ▲ Forward Windshield (2 / W / ↑)
+                  ▲ Forward Windshield (W / ↑)
                 </button>
               </div>
             </div>
