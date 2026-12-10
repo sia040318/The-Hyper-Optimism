@@ -14,7 +14,6 @@ import {
   triggerFileDownload
 } from '../../services/StudyTelemetryService';
 import { exportStudyWorkbookXlsx } from '../../services/StudyExcelExportService';
-import { medianOf } from '../../utils/studyStats';
 import { Button } from '@/components/ui/button';
 import {
   AlertTriangle,
@@ -63,18 +62,11 @@ export const StudyCompleteView: React.FC<StudyCompleteViewProps> = ({
   const totalTrials = part2Trials.length;
   const correctTrials = part2Trials.filter((t) => t.is_correct).length;
   const overallAccuracyPct = totalTrials > 0 ? Math.round((correctTrials / totalTrials) * 1000) / 10 : 0;
-  const firstGlanceCount = part2Trials.filter(
-    (t) => t.is_correct && (t.wrong_attempts_count ?? 0) === 0
-  ).length;
-  const overallFirstGlancePct =
-    totalTrials > 0 ? Math.round((firstGlanceCount / totalTrials) * 1000) / 10 : 0;
   const totalTimeouts = part2Trials.filter((t) => t.response_zone === 'TIMEOUT').length;
-  const totalWrongChecks = part2Trials.reduce((sum, t) => sum + (t.wrong_attempts_count ?? 0), 0);
   const allRts = part2Trials
     .map((t) => t.confirmed_rt_ms)
     .filter((v): v is number => typeof v === 'number' && v >= 0);
   const overallMeanRt = allRts.length > 0 ? Math.round(allRts.reduce((a, b) => a + b, 0) / allRts.length) : 0;
-  const overallMedianRt = allRts.length > 0 ? Math.round(medianOf(allRts)) : 0;
   const overallAvgAlarm =
     totalTrials > 0
       ? Math.round(part2Trials.reduce((sum, t) => sum + t.alarm_duration_ms, 0) / totalTrials)
@@ -247,19 +239,19 @@ export const StudyCompleteView: React.FC<StudyCompleteViewProps> = ({
                   {overallAccuracyPct}%
                 </div>
                 <div className="mt-1 font-mono text-[11px] tabular-nums text-tertiary">
-                  {correctTrials}/{totalTrials} · {totalTimeouts} timeout
+                  {totalTrials} trials · {totalTimeouts} timeout
                 </div>
               </div>
 
               <div className="p-4">
                 <div className="font-mono text-[10px] uppercase tracking-[0.06em] text-muted-foreground">
-                  1st-Glance · 첫 시선
+                  Correct Answers · 정답 수
                 </div>
                 <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-foreground">
-                  {overallFirstGlancePct}%
+                  {correctTrials}/{totalTrials}
                 </div>
                 <div className="mt-1 font-mono text-[11px] tabular-nums text-tertiary">
-                  {firstGlanceCount}/{totalTrials} · {totalWrongChecks} wrong
+                  correct trials
                 </div>
               </div>
 
@@ -271,7 +263,7 @@ export const StudyCompleteView: React.FC<StudyCompleteViewProps> = ({
                   {overallMeanRt > 0 ? `${overallMeanRt} ms` : '—'}
                 </div>
                 <div className="mt-1 font-mono text-[11px] tabular-nums text-tertiary">
-                  Median · 중앙값 {overallMedianRt > 0 ? `${overallMedianRt} ms` : '—'}
+                  Average response time
                 </div>
               </div>
 
@@ -316,17 +308,10 @@ export const StudyCompleteView: React.FC<StudyCompleteViewProps> = ({
               const trials = sessionBundle.trials.filter((t) => t.part === 2 && t.condition === cond);
               const correctCount = trials.filter((t) => t.is_correct).length;
               const accPct = trials.length ? Math.round((correctCount / trials.length) * 1000) / 10 : 0;
-              const firstGlanceOk = trials.filter(
-                (t) => t.is_correct && (t.wrong_attempts_count ?? 0) === 0
-              ).length;
-              const firstGlanceAcc = trials.length
-                ? Math.round((firstGlanceOk / trials.length) * 1000) / 10
-                : 0;
               const rts = trials
                 .map((t) => t.confirmed_rt_ms)
                 .filter((v): v is number => typeof v === 'number' && v >= 0);
               const avgRt = rts.length ? Math.round(rts.reduce((a, b) => a + b, 0) / rts.length) : 0;
-              const medRt = rts.length ? Math.round(medianOf(rts)) : 0;
               const avgDur = trials.length
                 ? Math.round(trials.reduce((a, b) => a + b.alarm_duration_ms, 0) / trials.length)
                 : 0;
@@ -339,7 +324,9 @@ export const StudyCompleteView: React.FC<StudyCompleteViewProps> = ({
               const avgEyesOff = trials.length
                 ? Math.round(trials.reduce((a, b) => a + b.eyes_off_road_ms, 0) / trials.length)
                 : 0;
-              const wrongChecks = trials.reduce((sum, t) => sum + (t.wrong_attempts_count ?? 0), 0);
+              const wrongTrials = trials.filter(
+                (t) => !t.is_correct && t.response_zone !== 'TIMEOUT'
+              ).length;
               const timeouts = trials.filter((t) => t.response_zone === 'TIMEOUT').length;
               const lrRev = trials.filter((t) => t.is_left_right_reversal).length;
               const condOrder = trials[0]?.condition_order ?? idx + 1;
@@ -359,7 +346,7 @@ export const StudyCompleteView: React.FC<StudyCompleteViewProps> = ({
                     </span>
                   </div>
 
-                  {/* Primary Accuracy & 1st-Glance Row */}
+                  {/* Accuracy and correct answer count */}
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <div className="font-mono text-[9.5px] uppercase text-tertiary">
@@ -377,13 +364,13 @@ export const StudyCompleteView: React.FC<StudyCompleteViewProps> = ({
                     </div>
                     <div>
                       <div className="font-mono text-[9.5px] uppercase text-tertiary">
-                        1st-Glance · 첫 시선
+                        Correct Answers · 정답 수
                       </div>
                       <div className="mt-0.5 font-mono text-2xl font-semibold tabular-nums text-foreground">
-                        {firstGlanceAcc}%
+                        {correctCount}/{trials.length}
                       </div>
                       <div className="font-mono text-[10.5px] tabular-nums text-tertiary">
-                        {firstGlanceOk}/{trials.length} clean
+                        correct trials
                       </div>
                     </div>
                   </div>
@@ -399,9 +386,9 @@ export const StudyCompleteView: React.FC<StudyCompleteViewProps> = ({
                   {/* Tabular Breakdown Rows */}
                   <div className="divide-y divide-border border-t border-border pt-1 font-mono text-[11px] tabular-nums">
                     <div className="flex items-center justify-between py-1.5">
-                      <span className="text-muted-foreground">RT (Avg/Med) · 반응</span>
+                      <span className="text-muted-foreground">Avg Response Time · 평균 반응</span>
                       <span className="text-foreground">
-                        {avgRt > 0 ? `${avgRt} / ${medRt} ms` : '—'}
+                        {avgRt > 0 ? `${avgRt} ms` : '—'}
                       </span>
                     </div>
                     <div className="flex items-center justify-between py-1.5">
@@ -419,9 +406,9 @@ export const StudyCompleteView: React.FC<StudyCompleteViewProps> = ({
                       <span className="text-foreground">{avgBeeps} / trial</span>
                     </div>
                     <div className="flex items-center justify-between py-1.5">
-                      <span className="text-muted-foreground">Errors · 오탐/초과</span>
-                      <span className={wrongChecks + timeouts === 0 ? 'text-success' : 'text-foreground'}>
-                        {wrongChecks} wrong · {timeouts} T/O{lrRev > 0 ? ` · ${lrRev} L↔R` : ''}
+                      <span className="text-muted-foreground">Wrong Answers · 오답 결과</span>
+                      <span className={wrongTrials + timeouts === 0 ? 'text-success' : 'text-foreground'}>
+                        {wrongTrials} wrong · {timeouts} unanswered{lrRev > 0 ? ` · ${lrRev} L↔R` : ''}
                       </span>
                     </div>
                     <div className="flex items-center justify-between py-1.5">
