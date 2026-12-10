@@ -53,6 +53,27 @@ export interface StudyHardwareInfo {
   user_agent: string;
 }
 
+export interface ParticipantProfile {
+  age_group: '<20' | '20-24' | '25-29' | '30+' | '';
+  driving_experience: 'NONE' | 'UNDER_1Y' | '1_TO_3Y' | 'OVER_3Y' | '';
+  headphone_type: 'OVER_EAR' | 'IN_EAR' | 'GAMING_OPEN' | '';
+  spatial_audio_familiarity: number; // 1 (None) to 5 (Very familiar)
+}
+
+export interface StudyWrapUpRecord {
+  part1_preferred_condition: Part1Condition | 'NO_PREFERENCE';
+  part1_preferred_label: string;
+  part2_preferred_condition: Part2Condition | 'NO_PREFERENCE';
+  part2_preferred_label: string;
+  umux_capabilities: number; // 1..7 Likert
+  umux_ease: number; // 1..7 Likert
+  umux_lite_score: number; // 0..100
+  sus_equivalent_score: number; // 0..100 (Lewis et al. 2013 regression: 0.65 * UMUX-Lite + 22.9)
+  webcam_reliability: number; // 1..7 Likert
+  overall_comment?: string;
+  timestamp_iso: string;
+}
+
 export type SyncStatus = 'SYNCED' | 'PENDING' | 'LOCAL_FALLBACK';
 
 export interface StudySessionBundle {
@@ -62,6 +83,7 @@ export interface StudySessionBundle {
   created_at: string;
   updated_at: string;
   hardware_info: StudyHardwareInfo;
+  participant_profile?: ParticipantProfile;
   part1_condition_order: Part1Condition[];
   part2_condition_order: Part2Condition[];
   part1_completed: boolean;
@@ -72,6 +94,7 @@ export interface StudySessionBundle {
   notes?: Record<string, string>;
   trials: StudyTrialRecord[];
   surveys: StudySurveyRecord[];
+  wrap_up?: StudyWrapUpRecord;
   sync_status: SyncStatus;
   last_sync_error?: string;
   s3_key?: string;
@@ -421,7 +444,8 @@ export function importSessionsFromJson(rawText: string): StudySessionBundle[] {
         : ['MONO_BASELINE', 'STEREO_BASELINE', 'SPATIAL_3D'],
       part2_condition_order: Array.isArray(obj.part2_condition_order)
         ? obj.part2_condition_order
-        : ['TRADITIONAL_PERSISTENT', 'GAZE_CONTINGENT_3D'],
+        : ['SPATIAL_3D_PERSISTENT', 'GAZE_CONTINGENT_3D'],
+      participant_profile: obj.participant_profile,
       part1_completed: Boolean(obj.part1_completed),
       part2_completed: Boolean(obj.part2_completed),
       completed_blocks: Array.isArray(obj.completed_blocks) ? obj.completed_blocks : [],
@@ -430,6 +454,7 @@ export function importSessionsFromJson(rawText: string): StudySessionBundle[] {
       notes: obj.notes && typeof obj.notes === 'object' ? obj.notes : undefined,
       trials: Array.isArray(obj.trials) ? obj.trials : [],
       surveys: Array.isArray(obj.surveys) ? obj.surveys : [],
+      wrap_up: obj.wrap_up,
       sync_status: obj.sync_status || 'LOCAL_FALLBACK',
       last_sync_error: obj.last_sync_error,
       s3_key: obj.s3_key
@@ -476,6 +501,7 @@ function escapeCsv(val: unknown): string {
 export function exportAllToTrialsCsv(sessions: StudySessionBundle[]): string {
   const headers = [
     'participant_id',
+    'study_version',
     'session_seed',
     'part',
     'condition',
@@ -509,6 +535,7 @@ export function exportAllToTrialsCsv(sessions: StudySessionBundle[]): string {
       rows.push(
         [
           t.participant_id,
+          s.study_version || 'v1',
           t.session_seed,
           t.part,
           t.condition,
@@ -545,6 +572,7 @@ export function exportAllToTrialsCsv(sessions: StudySessionBundle[]): string {
 export function exportAllToSurveysCsv(sessions: StudySessionBundle[]): string {
   const headers = [
     'participant_id',
+    'study_version',
     'part',
     'question_id',
     'condition',
@@ -561,6 +589,7 @@ export function exportAllToSurveysCsv(sessions: StudySessionBundle[]): string {
       rows.push(
         [
           q.participant_id,
+          s.study_version || 'v1',
           q.part,
           q.question_id,
           q.condition,

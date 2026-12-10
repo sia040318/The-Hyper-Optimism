@@ -82,12 +82,13 @@ export function getPart1ConditionOrder(participantId: string): Part1Condition[] 
 }
 
 /**
- * 2x2 AB/BA counterbalancing for Part 2 closed-loop gaze study:
- * Mono Persistent (3s fixed) vs Gaze-Contingent 3D (auto-mute).
+ * 2x2 AB/BA counterbalancing for Part 2 closed-loop gaze study (v4_formal):
+ * 3D Head-Tracked Persistent (3s fixed) vs Gaze-Contingent 3D (auto-mute).
+ * Identical 3D audio, waveform, and webcam gaze input — cleanly isolates gaze auto-mute.
  */
 const PART2_LATIN_SQUARE: Part2Condition[][] = [
-  ['TRADITIONAL_PERSISTENT', 'GAZE_CONTINGENT_3D'],
-  ['GAZE_CONTINGENT_3D', 'TRADITIONAL_PERSISTENT']
+  ['SPATIAL_3D_PERSISTENT', 'GAZE_CONTINGENT_3D'],
+  ['GAZE_CONTINGENT_3D', 'SPATIAL_3D_PERSISTENT']
 ];
 
 export function getPart2ConditionOrder(participantId: string): Part2Condition[] {
@@ -123,8 +124,10 @@ function hasThreeConsecutiveDuplicates(deck: ProxyTarget[]): boolean {
 
 /**
  * Generates a balanced, deterministic trial deck for a given participant, part, and condition.
- * In v3_split, both Part 1 (symmetric A/S/D audio localization) and Part 2 (closed-loop webcam gaze)
- * contain balanced mirror hazard counts (2 Left, 2 Right, 2 Rear = 6 trials per condition).
+ * In v4_formal:
+ * - Part 1 (symmetric W/A/S/D audio localization): 4 zones (2 Front, 2 Left, 2 Rear, 2 Right = 8 trials/cond)
+ *   to genuinely test RQ1 (spatial acuity) & RQ2 (front-back cone of confusion).
+ * - Part 2 (closed-loop webcam gaze): 3 mirrors (3 Left, 3 Right, 3 Rear = 9 trials/cond).
  */
 export function generateBlockSchedule(
   participantId: string,
@@ -135,7 +138,10 @@ export function generateBlockSchedule(
   const sessionSeed = deriveSessionSeed(participantId, part, condition);
   const rng = mulberry32(sessionSeed);
 
-  const baseZones: ProxyTarget[] = ['LEFT_MIRROR', 'RIGHT_MIRROR', 'REAR_MIRROR'];
+  const baseZones: ProxyTarget[] =
+    part === 1
+      ? ['FRONT_WINDSHIELD', 'LEFT_MIRROR', 'REAR_MIRROR', 'RIGHT_MIRROR']
+      : ['LEFT_MIRROR', 'RIGHT_MIRROR', 'REAR_MIRROR'];
 
   const totalTrials =
     part === 1 ? STUDY_PARAMETERS.part1TrialsPerCondition : STUDY_PARAMETERS.part2TrialsPerCondition;
@@ -180,6 +186,40 @@ export function generateBlockSchedule(
     condition,
     conditionOrder,
     sessionSeed,
+    trials
+  };
+}
+
+/**
+ * Generates a short unlogged warm-up practice schedule before Part 1 (4 zones: L, R, Front, Rear)
+ * or Part 2 (3 mirrors: Left, Rear, Right) to eliminate Block #1 learning spikes and confirm controls.
+ */
+export function generatePracticeSchedule(
+  participantId: string,
+  part: StudyPartNumber
+): ScheduledBlockPlan {
+  const zones: ProxyTarget[] =
+    part === 1
+      ? ['LEFT_MIRROR', 'RIGHT_MIRROR', 'FRONT_WINDSHIELD', 'REAR_MIRROR']
+      : ['LEFT_MIRROR', 'REAR_MIRROR', 'RIGHT_MIRROR'];
+
+  const trials: ScheduledStudyTrial[] = zones.map((targetZone, idx) => {
+    const meta = getZoneMetadata(targetZone);
+    return {
+      trialIndex: idx + 1,
+      targetZone,
+      threatAzimuthDeg: meta.azimuthDeg,
+      interTrialDelayMs: 850,
+      hazardRole: meta.hazardRole
+    };
+  });
+
+  return {
+    participantId,
+    part,
+    condition: part === 1 ? 'SPATIAL_3D' : 'GAZE_CONTINGENT_3D',
+    conditionOrder: 0,
+    sessionSeed: 0,
     trials
   };
 }

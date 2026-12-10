@@ -21,9 +21,13 @@ export type Part2Condition =
 
 export type StudyConditionType = Part1Condition | Part2Condition;
 
+export type SurveySectionGroup = 'LOCALIZATION' | 'INTERACTION' | 'WORKLOAD';
+
 export interface SurveyQuestionConfig {
   /** Stable identifier recorded in CSV/JSON telemetry exports */
   id: string;
+  /** Visual grouping section to keep polarity unmistakable */
+  section: SurveySectionGroup;
   /** Short category badge displayed above the question */
   category: string;
   /** Korean category badge displayed alongside English */
@@ -40,7 +44,7 @@ export interface SurveyQuestionConfig {
   highLabel: string;
   /** Korean label shown at the right end (10) of the slider */
   highLabelKo: string;
-  /** Which study parts show this question (1 = Localization, 2 = Alarm Fatigue) */
+  /** Which study parts show this question (1 = Localization, 2 = Gaze Auto-Mute) */
   applicableParts: StudyPartNumber[];
   /** Hint for analytics interpretation (true when lower numbers are better) */
   lowerIsBetter?: boolean;
@@ -48,74 +52,157 @@ export interface SurveyQuestionConfig {
 
 /**
  * ----------------------------------------------------------------------------
- * 1. POST-BLOCK SURVEY QUESTIONS (0–10 Progressive Multi-Bubble Sliders)
+ * 1. POST-BLOCK SURVEY QUESTIONS (v4_formal — Polarity-Safe & Part-Specific)
+ *    - Part 1: 4 items, ALL Higher = Better (zero polarity-flip risk)
+ *    - Part 2: 4 Interaction/Trust items (Higher = Better) + 2 Workload/Fatigue
+ *              items (Lower = Better) rendered in visually separated sections
  * ----------------------------------------------------------------------------
  */
 export const SURVEY_QUESTIONS: SurveyQuestionConfig[] = [
+  // --- PART 1: SPATIAL AUDIO LOCALIZATION (ALL HIGHER = BETTER) ---
   {
     id: 'directional_clarity',
+    section: 'LOCALIZATION',
     category: 'SPATIAL CLARITY',
     categoryKo: '방향 인지 명확성',
-    prompt: 'How easily could you identify which direction the hazard came from?',
-    promptKo: '위험 차량이 어느 방향에서 접근하는지 얼마나 쉽게 파악할 수 있었습니까?',
-    lowLabel: '0 = Impossible to tell',
+    prompt: 'How easily could you tell which direction the alert came from?',
+    promptKo: '경보음이 어느 방향에서 오는지 얼마나 쉽게 파악할 수 있었습니까?',
+    lowLabel: '0 = Pure guessing',
     lowLabelKo: '0 = 전혀 알 수 없음',
-    highLabel: '10 = Immediately obvious',
+    highLabel: '10 = Instantly obvious',
     highLabelKo: '10 = 즉시 명확하게 파악',
-    applicableParts: [1, 2],
+    applicableParts: [1],
     lowerIsBetter: false
   },
   {
     id: 'front_rear_distinction',
-    category: 'FRONT / REAR DISCRIMINATION',
+    section: 'LOCALIZATION',
+    category: 'FRONT / REAR SEPARATION',
     categoryKo: '전방 / 후방 구분',
-    prompt: 'How confident were you telling front warnings apart from rear warnings?',
-    promptKo: '전방 경보와 후방 경보를 구분하는 데 얼마나 확신이 있었습니까?',
-    lowLabel: '0 = Constant confusion',
+    prompt: 'How clearly could you distinguish Front warnings from Rear warnings?',
+    promptKo: '전방 경보와 후방 경보를 얼마나 명확하게 구분할 수 있었습니까?',
+    lowLabel: '0 = Completely confused',
     lowLabelKo: '0 = 계속 혼동됨',
     highLabel: '10 = Completely distinct',
     highLabelKo: '10 = 완전히 구분됨',
-    applicableParts: [],
+    applicableParts: [1],
     lowerIsBetter: false
   },
   {
-    id: 'mental_effort',
-    category: 'COGNITIVE WORKLOAD',
-    categoryKo: '인지적 부담',
-    prompt: 'How much concentration did it take to interpret the audio warnings?',
-    promptKo: '경보음을 해석하고 반응하는 데 얼마나 많은 집중력이 필요했습니까?',
-    lowLabel: '0 = Effortless',
-    lowLabelKo: '0 = 전혀 부담 없음',
-    highLabel: '10 = Exhausting',
-    highLabelKo: '10 = 매우 피로함',
-    applicableParts: [1, 2],
-    lowerIsBetter: true
+    id: 'interpretation_ease',
+    section: 'LOCALIZATION',
+    category: 'EASE OF INTERPRETATION',
+    categoryKo: '방향 해석 용이성',
+    prompt: 'How effortless and comfortable was it to interpret the alert direction?',
+    promptKo: '경보음의 방향을 이해하고 판단하는 과정이 얼마나 수월하고 편안했습니까?',
+    lowLabel: '0 = Very difficult / tiring',
+    lowLabelKo: '0 = 매우 어렵고 피로함',
+    highLabel: '10 = Completely effortless',
+    highLabelKo: '10 = 매우 수월하고 편안함',
+    applicableParts: [1],
+    lowerIsBetter: false
   },
   {
-    id: 'alarm_annoyance',
-    category: 'ALARM FATIGUE & ANNOYANCE',
-    categoryKo: '경보 피로도 및 불쾌감',
-    prompt: 'How irritating or overwhelming did the warning sounds feel?',
-    promptKo: '경보음이 얼마나 거슬리거나 부담스럽게 느껴졌습니까?',
-    lowLabel: '0 = Not at all annoying',
-    lowLabelKo: '0 = 전혀 거슬리지 않음',
-    highLabel: '10 = Unbearable',
-    highLabelKo: '10 = 견디기 힘들 정도',
-    applicableParts: [1, 2],
-    lowerIsBetter: true
+    id: 'spatial_realism',
+    section: 'LOCALIZATION',
+    category: '3D EXTERNALIZATION',
+    categoryKo: '3D 공간감',
+    prompt: 'How naturally did the warning sound feel placed in 3D space around you?',
+    promptKo: '경보음이 내 주변 3D 공간에 자연스럽게 위치하는 것처럼 느껴졌습니까?',
+    lowLabel: '0 = Flat inside head',
+    lowLabelKo: '0 = 머릿속 평면 소리',
+    highLabel: '10 = Natural 3D space',
+    highLabelKo: '10 = 자연스러운 3D 공간',
+    applicableParts: [1],
+    lowerIsBetter: false
+  },
+
+  // --- PART 2 SECTION A: GAZE INTERACTION & TRUST (HIGHER = BETTER) ---
+  {
+    id: 'mirror_clarity',
+    section: 'INTERACTION',
+    category: 'TARGET MIRROR CLARITY',
+    categoryKo: '확인 미러 명확성',
+    prompt: 'It was clear to me which mirror I needed to look at to acknowledge the warning.',
+    promptKo: '경보를 확인하기 위해 어느 미러를 바라봐야 하는지 명확했습니다.',
+    lowLabel: '0 = Strongly disagree',
+    lowLabelKo: '0 = 전혀 그렇지 않다',
+    highLabel: '10 = Strongly agree',
+    highLabelKo: '10 = 매우 그렇다',
+    applicableParts: [2],
+    lowerIsBetter: false
+  },
+  {
+    id: 'glance_naturalness',
+    section: 'INTERACTION',
+    category: 'GLANCE NATURALNESS',
+    categoryKo: '시선 반응 자연스러움',
+    prompt: 'Acknowledging the warning with a glance felt easy and natural.',
+    promptKo: '미러를 바라보아 경보에 반응하는 과정이 쉽고 자연스러웠습니다.',
+    lowLabel: '0 = Strongly disagree',
+    lowLabelKo: '0 = 전혀 그렇지 않다',
+    highLabel: '10 = Strongly agree',
+    highLabelKo: '10 = 매우 그렇다',
+    applicableParts: [2],
+    lowerIsBetter: false
+  },
+  {
+    id: 'gaze_detection_confidence',
+    section: 'INTERACTION',
+    category: 'SYSTEM FEEDBACK & CONFIDENCE',
+    categoryKo: '시선 인식 및 처리 확신',
+    prompt: 'I felt confident that the system detected my gaze and processed the warning properly.',
+    promptKo: '시스템이 내 시선을 정확히 감지하고 경보를 적절히 처리했다는 확신이 들었습니다.',
+    lowLabel: '0 = Strongly disagree',
+    lowLabelKo: '0 = 전혀 그렇지 않다',
+    highLabel: '10 = Strongly agree',
+    highLabelKo: '10 = 매우 그렇다',
+    applicableParts: [2],
+    lowerIsBetter: false
   },
   {
     id: 'system_trust',
-    category: 'REAL-WORLD TRUST',
-    categoryKo: '실제 주행 신뢰도',
-    prompt: 'How comfortable would you feel relying on this alert system in real highway driving?',
-    promptKo: '실제 고속도로 주행 시 이 경보 시스템에 얼마나 안심하고 의존할 수 있겠습니까?',
-    lowLabel: '0 = Would turn it off',
-    lowLabelKo: '0 = 꺼두고 싶음',
-    highLabel: '10 = Completely trust it',
-    highLabelKo: '10 = 전적으로 신뢰함',
-    applicableParts: [1, 2],
+    section: 'INTERACTION',
+    category: 'REAL-WORLD ADOPTION',
+    categoryKo: '실제 주행 사용 의향',
+    prompt: 'I would keep this alert system turned ON during real highway driving.',
+    promptKo: '실제 고속도로 주행 시 이 경보 시스템을 켜두고 사용하고 싶습니다.',
+    lowLabel: '0 = Definitely turn OFF',
+    lowLabelKo: '0 = 반드시 꺼둘 것',
+    highLabel: '10 = Definitely keep ON',
+    highLabelKo: '10 = 반드시 켜두고 사용',
+    applicableParts: [2],
     lowerIsBetter: false
+  },
+
+  // --- PART 2 SECTION B: ALARM FATIGUE & DISTRACTION (LOWER = BETTER) ---
+  {
+    id: 'alarm_annoyance',
+    section: 'WORKLOAD',
+    category: 'ALARM FATIGUE & ANNOYANCE',
+    categoryKo: '경보 피로도 및 불쾌감',
+    prompt: 'The warning beeps felt irritating, lingering, or stressful.',
+    promptKo: '경보음이 불필요하게 길게 이어지거나 거슬리고 스트레스를 주었습니다.',
+    lowLabel: '0 = Not irritating at all',
+    lowLabelKo: '0 = 전혀 거슬리지 않음',
+    highLabel: '10 = Extremely irritating',
+    highLabelKo: '10 = 매우 거슬리고 피로함',
+    applicableParts: [2],
+    lowerIsBetter: true
+  },
+  {
+    id: 'eyes_off_road_burden',
+    section: 'WORKLOAD',
+    category: 'EYES-OFF-ROAD DISTRACTION',
+    categoryKo: '전방 주의 분산 부담',
+    prompt: 'To dismiss the alert with my gaze, I had to take my attention off the road too much.',
+    promptKo: '시선으로 경보를 처리하기 위해 전방 도로에서 시선을 너무 많이 떼어야 했습니다.',
+    lowLabel: '0 = Not at all (Safe)',
+    lowLabelKo: '0 = 전혀 그렇지 않음 (안전)',
+    highLabel: '10 = Far too much (Unsafe)',
+    highLabelKo: '10 = 너무 많이 분산됨 (위험)',
+    applicableParts: [2],
+    lowerIsBetter: true
   }
 ];
 
@@ -125,11 +212,17 @@ export const SURVEY_QUESTIONS: SurveyQuestionConfig[] = [
  * ----------------------------------------------------------------------------
  */
 export const STUDY_PARAMETERS = {
-  /** Part 1 symmetric A/S/D localization trial count per condition (2 Left, 2 Rear, 2 Right = 18 total) */
-  part1TrialsPerCondition: 6,
+  /** Part 1 symmetric W/A/S/D localization trial count per condition (2 Front, 2 Left, 2 Rear, 2 Right = 24 total) */
+  part1TrialsPerCondition: 8,
 
-  /** Part 2 closed-loop gaze trial count per condition (2 Left, 2 Rear, 2 Right = 12 total) */
-  part2TrialsPerCondition: 6,
+  /** Part 2 closed-loop gaze trial count per condition (3 Left, 3 Rear, 3 Right = 18 total) */
+  part2TrialsPerCondition: 9,
+
+  /** Short unlogged practice trials before Part 1 (1 Front, 1 Left, 1 Rear, 1 Right) */
+  part1PracticeTrials: 4,
+
+  /** Short unlogged practice trials before Part 2 (1 Left, 1 Rear, 1 Right) */
+  part2PracticeTrials: 3,
 
   /** Locked highway autopilot cruise speed during study blocks (100 km/h = 27.78 m/s) */
   autopilotSpeedKmh: 100,

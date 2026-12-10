@@ -21,6 +21,7 @@ export class SpatialAudioEngine {
   private stereoBusGain: GainNode | null = null;
   private stereoPanner: StereoPannerNode | null = null;
   private panner: PannerNode | null = null;
+  private pinnaRearBodyFilter: BiquadFilterNode | null = null;
   private pinnaPresenceFilter: BiquadFilterNode | null = null;
   private pinnaNotchFilter: BiquadFilterNode | null = null;
   private pinnaRearShelf: BiquadFilterNode | null = null;
@@ -486,7 +487,15 @@ export class SpatialAudioEngine {
   }
 
   private updatePinnaFilter(sourceAzimuthDeg: number, immediate = false) {
-    if (!this.ctx || !this.pinnaPresenceFilter || !this.pinnaNotchFilter || !this.pinnaRearShelf) return;
+    if (
+      !this.ctx ||
+      !this.pinnaRearBodyFilter ||
+      !this.pinnaPresenceFilter ||
+      !this.pinnaNotchFilter ||
+      !this.pinnaRearShelf
+    ) {
+      return;
+    }
     const t = this.ctx.currentTime;
 
     const setFilterGain = (node: BiquadFilterNode, targetGain: number) => {
@@ -499,30 +508,44 @@ export class SpatialAudioEngine {
     };
 
     if (!this.isSpatial3DActive()) {
+      setFilterGain(this.pinnaRearBodyFilter, 0);
       setFilterGain(this.pinnaPresenceFilter, 0);
       setFilterGain(this.pinnaNotchFilter, 0);
       setFilterGain(this.pinnaRearShelf, 0);
       return;
     }
 
-    // Continuous cosine-weighted Blauert/Pinna front-back spectral shaping (no hard step at 105 deg):
-    // Front (0 deg): +4 dB @ 3.8 kHz, +2 dB @ 6.8 kHz, +1.5 dB shelf
-    // Side (+/-90 deg): +0.5 dB @ 3.8 kHz, 0 dB @ 6.8 kHz, 0 dB shelf
-    // Rear (180 deg): -4.5 dB @ 3.8 kHz, -12 dB pinna notch @ 6.8 kHz, -7.5 dB shelf >= 2.8 kHz
+    // Continuous cosine-weighted Blauert / Pinna front-back spectral & cabin-reflection shaping:
+    // Front (0 deg): dry direct path, -1.5 dB @ 1.05 kHz, +5.0 dB @ 3.8 kHz presence, +3.0 dB @ 6.8 kHz, +2.5 dB shelf
+    // Side (+/-90 deg): neutral spectral profile, moderate cabin reflections (0.08)
+    // Rear (180 deg): Blauert rear band (+3.5 dB @ 1.05 kHz), -6.0 dB @ 3.8 kHz, -14.0 dB pinna notch @ 6.8 kHz, -10.5 dB shelf >= 2.2 kHz, rear cabin reflection (0.17)
     const effectiveYawDeg = this.getEffectiveHeadYawDeg();
     const relAz = ((sourceAzimuthDeg - effectiveYawDeg + 540) % 360) - 180;
     const relRad = (relAz * Math.PI) / 180.0;
     const frontness = Math.cos(relRad);
     const frontWeight = Math.max(0, frontness);
-    const rearWeight = Math.pow(Math.max(0, -frontness), 1.3);
+    const rearWeight = Math.pow(Math.max(0, -frontness), 1.25);
 
-    const presenceGain = 0.5 + frontWeight * 3.5 - rearWeight * 5.0;
-    const notchGain = frontWeight * 2.0 - rearWeight * 12.0;
-    const shelfGain = frontWeight * 1.5 - rearWeight * 7.5;
+    const rearBodyGain = -1.5 * frontWeight + 3.5 * rearWeight;
+    const presenceGain = 0.5 + frontWeight * 4.5 - rearWeight * 6.5;
+    const notchGain = frontWeight * 3.0 - rearWeight * 14.0;
+    const shelfGain = frontWeight * 2.5 - rearWeight * 10.5;
 
+    setFilterGain(this.pinnaRearBodyFilter, rearBodyGain);
     setFilterGain(this.pinnaPresenceFilter, presenceGain);
     setFilterGain(this.pinnaNotchFilter, notchGain);
     setFilterGain(this.pinnaRearShelf, shelfGain);
+
+    // Physically-grounded direct-to-reverberant ratio: crisp/dry in front, deeper cabin bounce behind
+    if (this.earlyReflectionGain) {
+      const targetRefl = 0.08 - frontWeight * 0.04 + rearWeight * 0.09;
+      if (immediate) {
+        this.earlyReflectionGain.gain.cancelScheduledValues(t);
+        this.earlyReflectionGain.gain.setValueAtTime(targetRefl, t);
+      } else {
+        this.earlyReflectionGain.gain.setTargetAtTime(targetRefl, t, 0.04);
+      }
+    }
   }
 
   private setupEarlyReflections() {
@@ -558,6 +581,7 @@ export class SpatialAudioEngine {
       this.spatialBusGain,
       this.stereoBusGain,
       this.stereoPanner,
+      this.pinnaRearBodyFilter,
       this.pinnaPresenceFilter,
       this.pinnaNotchFilter,
       this.pinnaRearShelf,
@@ -578,21 +602,27 @@ export class SpatialAudioEngine {
     this.spatialBusGain = this.ctx.createGain();
     this.spatialBusGain.gain.setValueAtTime(this.isSpatial3DActive() ? 1.0 : 0.0, t);
 
+    this.pinnaRearBodyFilter = this.ctx.createBiquadFilter();
+    this.pinnaRearBodyFilter.type = 'peaking';
+    this.pinnaRearBodyFilter.frequency.setValueAtTime(1050, t);
+    this.pinnaRearBodyFilter.Q.setValueAtTime(1.1, t);
+    this.pinnaRearBodyFilter.gain.setValueAtTime(0, t);
+
     this.pinnaPresenceFilter = this.ctx.createBiquadFilter();
     this.pinnaPresenceFilter.type = 'peaking';
     this.pinnaPresenceFilter.frequency.setValueAtTime(3800, t);
-    this.pinnaPresenceFilter.Q.setValueAtTime(1.2, t);
+    this.pinnaPresenceFilter.Q.setValueAtTime(1.1, t);
     this.pinnaPresenceFilter.gain.setValueAtTime(0, t);
 
     this.pinnaNotchFilter = this.ctx.createBiquadFilter();
     this.pinnaNotchFilter.type = 'peaking';
     this.pinnaNotchFilter.frequency.setValueAtTime(6800, t);
-    this.pinnaNotchFilter.Q.setValueAtTime(2.2, t);
+    this.pinnaNotchFilter.Q.setValueAtTime(2.0, t);
     this.pinnaNotchFilter.gain.setValueAtTime(0, t);
 
     this.pinnaRearShelf = this.ctx.createBiquadFilter();
     this.pinnaRearShelf.type = 'highshelf';
-    this.pinnaRearShelf.frequency.setValueAtTime(2800, t);
+    this.pinnaRearShelf.frequency.setValueAtTime(2200, t);
     this.pinnaRearShelf.gain.setValueAtTime(0, t);
 
     this.panner = this.ctx.createPanner();
@@ -604,7 +634,8 @@ export class SpatialAudioEngine {
     this.panner.coneInnerAngle = 360;
 
     this.alertInput.connect(this.spatialBusGain);
-    this.spatialBusGain.connect(this.pinnaPresenceFilter);
+    this.spatialBusGain.connect(this.pinnaRearBodyFilter);
+    this.pinnaRearBodyFilter.connect(this.pinnaPresenceFilter);
     this.pinnaPresenceFilter.connect(this.pinnaNotchFilter);
     this.pinnaNotchFilter.connect(this.pinnaRearShelf);
     this.pinnaRearShelf.connect(this.panner);
@@ -667,10 +698,10 @@ export class SpatialAudioEngine {
       case 'RIGHT_MIRROR':
         return { x: 3.18, y: -0.35, elevationY: 1.15, az: 96.3 };
       case 'REAR_MIRROR':
-        return { x: 0.0, y: -3.2, elevationY: 1.65, az: 180 };
+        return { x: 0.0, y: -3.7, elevationY: 1.62, az: 180 };
       case 'FRONT_WINDSHIELD':
       default:
-        return { x: 0.0, y: 3.2, elevationY: 1.25, az: 0 };
+        return { x: 0.0, y: 2.7, elevationY: 1.18, az: 0 };
     }
   }
 
@@ -955,11 +986,11 @@ export class SpatialAudioEngine {
     const t = this.ctx.currentTime;
     const sound = this.config.soundType;
 
-    // ISO 15006 Pitch Escalation: closer threats shift pitch upward up to +25%
+    // Hold pitch constant (1.0) across all empirical study conditions so frequency shifts never confound localization or UX
     const clampedDist = Math.max(2.0, Math.min(30.0, distanceMeters));
     const urgencyRatio = 1.0 - (clampedDist - 2.0) / 28.0; // 0.0 (far) to 1.0 (critical)
     const pitchMultiplier =
-      this.studyAudioMode === 'TRADITIONAL_PERSISTENT' ? 1.05 : 1.0 + urgencyRatio * 0.25;
+      this.studyAudioMode !== null ? 1.0 : 1.0 + urgencyRatio * 0.25;
 
     if (this.studyAudioMode === 'TRADITIONAL_PERSISTENT') {
       this.synthesizeTraditionalBeep(t);
@@ -999,18 +1030,20 @@ export class SpatialAudioEngine {
   private synthesizeChime(t: number, pitchMult = 1.0) {
     if (!this.ctx || !this.alertInput) return;
 
-    // Rich harmonic blend reaching 6.6+ kHz for KEMAR HRTF & Blauert pinna front/rear cue resolution
+    // Rich harmonic blend reaching 7.9 kHz for KEMAR HRTF & Blauert pinna front/rear cue resolution
+    // Identical source waveform across Mono, Stereo, and 3D study conditions for fair comparison.
     const freqs = [
       880 * pitchMult,
       1320 * pitchMult,
       2640 * pitchMult,
       3960 * pitchMult,
       5280 * pitchMult,
-      6600 * pitchMult
+      6600 * pitchMult,
+      7920 * pitchMult
     ];
-    const gains = [0.21, 0.14, 0.10, 0.09, 0.075, 0.06];
-    const types: OscillatorType[] = ['triangle', 'triangle', 'triangle', 'sine', 'sine', 'sine'];
-    const decays = [0.135, 0.12, 0.105, 0.095, 0.085, 0.075];
+    const gains = [0.18, 0.13, 0.11, 0.11, 0.095, 0.085, 0.065];
+    const types: OscillatorType[] = ['triangle', 'triangle', 'triangle', 'sine', 'sine', 'sine', 'sine'];
+    const decays = [0.135, 0.12, 0.105, 0.095, 0.085, 0.08, 0.07];
 
     freqs.forEach((freq, idx) => {
       const osc = this.ctx!.createOscillator();
@@ -1037,20 +1070,20 @@ export class SpatialAudioEngine {
       osc.stop(t + decays[idx] + 0.01);
     });
 
-    // Crisp 28ms broadband onset burst (3.5 - 8.5 kHz) so ITD & Blauert pinna notches resolve cleanly
+    // Crisp 42ms broadband shimmer burst (3.0 - 9.0 kHz) so ITD & Blauert pinna notches resolve cleanly
     if (this.transientNoiseBuffer) {
       const noiseSrc = this.ctx.createBufferSource();
       noiseSrc.buffer = this.transientNoiseBuffer;
 
       const bandpass = this.ctx.createBiquadFilter();
       bandpass.type = 'bandpass';
-      bandpass.frequency.setValueAtTime(5400, t);
-      bandpass.Q.setValueAtTime(0.75, t);
+      bandpass.frequency.setValueAtTime(4800, t);
+      bandpass.Q.setValueAtTime(0.62, t);
 
       const noiseEnv = this.ctx.createGain();
       noiseEnv.gain.setValueAtTime(0.0001, t);
-      noiseEnv.gain.exponentialRampToValueAtTime(0.17, t + 0.002);
-      noiseEnv.gain.exponentialRampToValueAtTime(0.0001, t + 0.028);
+      noiseEnv.gain.exponentialRampToValueAtTime(0.21, t + 0.0025);
+      noiseEnv.gain.exponentialRampToValueAtTime(0.0001, t + 0.042);
 
       noiseSrc.connect(bandpass);
       bandpass.connect(noiseEnv);
@@ -1064,7 +1097,7 @@ export class SpatialAudioEngine {
       };
 
       noiseSrc.start(t);
-      noiseSrc.stop(t + 0.032);
+      noiseSrc.stop(t + 0.046);
     }
   }
 

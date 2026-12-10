@@ -99,7 +99,6 @@ export const ProgressiveSurveyModal: React.FC<ProgressiveSurveyModalProps> = ({
   const [touchedCurrentMap, setTouchedCurrentMap] = useState<Record<string, boolean>>({});
   const [comment, setComment] = useState('');
   const [showUnratedWarning, setShowUnratedWarning] = useState(false);
-  const [confirmDefaultsArmed, setConfirmDefaultsArmed] = useState(false);
   const [activeDrag, setActiveDrag] = useState<{ questionId: string; cond: StudyConditionType } | null>(
     null
   );
@@ -128,7 +127,6 @@ export const ProgressiveSurveyModal: React.FC<ProgressiveSurveyModalProps> = ({
     setTouchedCurrentMap(initialTouched);
     setComment('');
     setShowUnratedWarning(false);
-    setConfirmDefaultsArmed(false);
     activeDragRef.current = null;
     setActiveDrag(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -153,13 +151,11 @@ export const ProgressiveSurveyModal: React.FC<ProgressiveSurveyModalProps> = ({
     }));
     if (cond === latestCond) {
       setTouchedCurrentMap((prev) => ({ ...prev, [questionId]: true }));
-      setConfirmDefaultsArmed(false);
     }
   };
 
   const confirmCurrentAtDefault = (questionId: string) => {
     setTouchedCurrentMap((prev) => ({ ...prev, [questionId]: true }));
-    setConfirmDefaultsArmed(false);
   };
 
   const clientXToValue = (questionId: string, clientX: number): number => {
@@ -238,13 +234,47 @@ export const ProgressiveSurveyModal: React.FC<ProgressiveSurveyModalProps> = ({
   const latestDisplayLabelKo = latestCond ? getDisplayLabelKo(latestCond) : '';
 
   const handleSubmitClick = () => {
-    if (!allRated && !confirmDefaultsArmed) {
+    if (!allRated) {
       setShowUnratedWarning(true);
-      setConfirmDefaultsArmed(true);
       return;
     }
     onSubmit(scores, comment.trim() || undefined);
   };
+
+  // Group questions into polarity-safe sections so positive & negative scales are never mixed silently
+  const sections: Array<{
+    key: string;
+    title: string;
+    titleKo: string;
+    isLowerBetter: boolean;
+    questions: typeof applicableQuestions;
+  }> =
+    part === 1
+      ? [
+          {
+            key: 'LOCALIZATION',
+            title: 'Spatial Audio Localization Quality',
+            titleKo: '방향 인지 및 3D 공간 품질',
+            isLowerBetter: false,
+            questions: applicableQuestions
+          }
+        ]
+      : [
+          {
+            key: 'INTERACTION',
+            title: 'Gaze Interaction, Feedback & Trust',
+            titleKo: '시선 상호작용, 인식 확신 및 신뢰도',
+            isLowerBetter: false,
+            questions: applicableQuestions.filter((q) => !q.lowerIsBetter)
+          },
+          {
+            key: 'WORKLOAD',
+            title: 'Alarm Fatigue & Eyes-Off-Road Burden',
+            titleKo: '경보 피로도 및 전방 주의 분산 부담',
+            isLowerBetter: true,
+            questions: applicableQuestions.filter((q) => Boolean(q.lowerIsBetter))
+          }
+        ].filter((sec) => sec.questions.length > 0);
 
   return (
     <div
@@ -336,235 +366,291 @@ export const ProgressiveSurveyModal: React.FC<ProgressiveSurveyModalProps> = ({
             </div>
           )}
 
-          {applicableQuestions.map((q) => {
-            const values = completedConditions.map((c) => scores[c]?.[q.id] ?? 5.0);
-            const yOffsets = computeVerticalOffsets(values);
-            const currentIsTouched = Boolean(touchedCurrentMap[q.id]);
-            const latestVal = latestCond ? scores[latestCond]?.[q.id] ?? 5.0 : 5.0;
-
-            return (
-              <div key={q.id} className="space-y-3 py-5">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <span className="block font-mono text-[10px] uppercase tracking-[0.08em] text-tertiary">
-                      {q.category} · {q.categoryKo}
-                    </span>
-                    <div className="mt-1 text-sm font-medium leading-snug text-foreground">
-                      {q.prompt}
-                    </div>
-                    <div className="mt-0.5 text-[13px] leading-snug text-muted-foreground">
-                      {q.promptKo}
-                    </div>
+          {sections.map((sec, secIdx) => (
+            <div key={sec.key} className="divide-y divide-border">
+              {/* Explicit Polarity Section Header Banner */}
+              <div
+                className={`flex flex-wrap items-center justify-between gap-2 py-3 ${
+                  secIdx > 0 ? 'bg-warning/[0.04] -mx-6 px-6' : ''
+                }`}
+              >
+                <div>
+                  <div className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-foreground">
+                    {sec.title} · <span className="font-normal text-muted-foreground">{sec.titleKo}</span>
                   </div>
-                  {currentIsTouched ? (
-                    <span className="inline-flex shrink-0 items-center gap-1.5 font-mono text-[10.5px] text-success">
-                      <span className="size-1.5 rounded-full bg-success" />
-                      Rated · 완료
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => confirmCurrentAtDefault(q.id)}
-                      title="Click to confirm 5.0 as your rating / 5.0점으로 확정"
-                      className={`shrink-0 cursor-pointer rounded-md border px-2 py-0.5 font-mono text-[10px] transition-colors ${
-                        showUnratedWarning
-                          ? 'border-warning/50 bg-warning/10 text-warning hover:bg-warning/20'
-                          : 'border-border bg-popover text-muted-foreground hover:border-border-strong hover:text-foreground'
-                      }`}
-                    >
-                      Confirm 5.0 · 확정
-                    </button>
-                  )}
-                </div>
-
-                {/* Horizontal 0–10 Multi-Marker Track */}
-                <div className="px-3 pt-1">
-                  <div
-                    ref={(el) => {
-                      trackRefs.current[q.id] = el;
-                    }}
-                    onPointerDown={(e) => {
-                      if (!latestCond) return;
-                      const clickVal = clientXToValue(q.id, e.clientX);
-                      let targetCond: StudyConditionType = latestCond;
-                      let bestDist = Infinity;
-                      completedConditions.forEach((c) => {
-                        const dist = Math.abs((scores[c]?.[q.id] ?? 5.0) - clickVal);
-                        if (dist <= 0.65 && dist < bestDist) {
-                          bestDist = dist;
-                          targetCond = c;
-                        }
-                      });
-                      startDrag(e, q.id, targetCond);
-                    }}
-                    onPointerMove={(e) => {
-                      const drag = activeDragRef.current;
-                      if (!drag || drag.questionId !== q.id) return;
-                      moveDrag(e, q.id, drag.cond);
-                    }}
-                    onPointerUp={endDrag}
-                    onPointerCancel={endDrag}
-                    className="relative flex h-12 cursor-pointer touch-none items-center select-none"
-                  >
-                    <div className="pointer-events-none h-2 w-full rounded-full border border-border-strong bg-secondary" />
-
-                    {completedConditions.map((cond, idx) => {
-                      const val = values[idx];
-                      const pct =
-                        ((val - STUDY_PARAMETERS.sliderMin) /
-                          (STUDY_PARAMETERS.sliderMax - STUDY_PARAMETERS.sliderMin)) *
-                        100;
-                      const badge = BUBBLE_BADGE_STYLES[idx] || BUBBLE_BADGE_STYLES[0];
-                      const isCurrent = idx === completedConditions.length - 1;
-                      const isDragging =
-                        activeDrag?.questionId === q.id && activeDrag?.cond === cond;
-                      const isHovered =
-                        hoveredThumb?.questionId === q.id && hoveredThumb?.cond === cond;
-                      const zIndex = isDragging ? 35 : isHovered ? 30 : isCurrent ? 20 : 10 + idx;
-                      const yOffset = yOffsets[idx] || 0;
-
-                      return (
-                        <div
-                          key={cond}
-                          role="slider"
-                          tabIndex={0}
-                          aria-label={`${q.category} rating for ${getDisplayLabel(cond)}`}
-                          aria-valuemin={STUDY_PARAMETERS.sliderMin}
-                          aria-valuemax={STUDY_PARAMETERS.sliderMax}
-                          aria-valuenow={val}
-                          onPointerDown={(e) => startDrag(e, q.id, cond)}
-                          onPointerMove={(e) => moveDrag(e, q.id, cond)}
-                          onPointerUp={endDrag}
-                          onPointerCancel={endDrag}
-                          onMouseEnter={() => setHoveredThumb({ questionId: q.id, cond })}
-                          onMouseLeave={() => setHoveredThumb(null)}
-                          onKeyDown={(e) => handleThumbKeyDown(e, q.id, cond, val)}
-                          onClick={(e) => e.stopPropagation()}
-                          title={`#${idx + 1} ${getDisplayLabel(cond)}: ${val.toFixed(1)} / 10`}
-                          className="absolute top-1/2 flex size-7 touch-none items-center justify-center rounded-full font-mono text-[11px] font-semibold tabular-nums select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-                          style={{
-                            left: `${pct}%`,
-                            transform: `translate(-50%, calc(-50% + ${yOffset}px)) scale(${
-                              isDragging ? 1.12 : isHovered ? 1.06 : 1
-                            })`,
-                            backgroundColor:
-                              isCurrent || isDragging || isHovered ? badge.solid : '#18181b',
-                            border: `2px solid ${badge.border}`,
-                            color:
-                              isCurrent || isDragging || isHovered ? '#09090b' : badge.border,
-                            cursor: isDragging ? 'grabbing' : 'grab',
-                            zIndex,
-                            transition: isDragging
-                              ? 'none'
-                              : 'transform 0.14s ease, background-color 0.14s ease'
-                          }}
-                        >
-                          #{idx + 1}
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  {/* Separate Non-Overlapping Tick Scale */}
-                  <div className="relative h-6 select-none">
-                    {Array.from({ length: 11 }, (_, tick) => (
-                      <button
-                        key={tick}
-                        type="button"
-                        onClick={() => latestCond && updateScore(q.id, latestCond, tick)}
-                        title={latestCond ? `Set ${latestDisplayLabel} to ${tick}` : undefined}
-                        className="absolute top-0 flex -translate-x-1/2 cursor-pointer flex-col items-center px-1"
-                        style={{ left: `${tick * 10}%` }}
-                      >
-                        <span
-                          className="block w-px"
-                          style={{
-                            height: tick % 5 === 0 ? 7 : 4,
-                            backgroundColor:
-                              tick % 5 === 0 ? 'rgba(255,255,255,0.28)' : 'rgba(255,255,255,0.12)'
-                          }}
-                        />
-                        <span className="mt-1 font-mono text-[10px] tabular-nums text-tertiary hover:text-foreground">
-                          {tick}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Endpoint Labels (EN + KO stacked) */}
-                <div className="flex justify-between gap-4 text-xs text-muted-foreground">
-                  <div className="flex flex-col">
-                    <span>{q.lowLabel}</span>
-                    <span className="text-[11px] text-tertiary">{q.lowLabelKo}</span>
-                  </div>
-                  <div className="flex flex-col text-right">
-                    <span>{q.highLabel}</span>
-                    <span className="text-[11px] text-tertiary">{q.highLabelKo}</span>
-                  </div>
-                </div>
-
-                {/* Live Score & Stepper Row */}
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                  <div className="flex flex-wrap gap-3 font-mono text-[11px] tabular-nums">
-                    {completedConditions.map((cond, idx) => {
-                      const badge = BUBBLE_BADGE_STYLES[idx] || BUBBLE_BADGE_STYLES[0];
-                      const curVal = values[idx];
-                      const initVal = initialScoresByCondition[cond]?.[q.id];
-                      const hasPrior = typeof initVal === 'number';
-                      const delta = hasPrior ? Math.round((curVal - initVal) * 10) / 10 : 0;
-
-                      return (
-                        <span key={cond} className="inline-flex items-center gap-1.5">
-                          <span className="font-semibold" style={{ color: badge.border }}>
-                            #{idx + 1} {getDisplayLabel(cond)}:
-                          </span>
-                          <span className="font-semibold text-foreground">{curVal.toFixed(1)}</span>
-                          {hasPrior && Math.abs(delta) >= 0.1 && (
-                            <span
-                              className="text-[10px]"
-                              style={{ color: delta > 0 ? '#34d399' : '#fbbf24' }}
-                            >
-                              (Δ {delta > 0 ? `+${delta.toFixed(1)}` : delta.toFixed(1)})
-                            </span>
-                          )}
-                        </span>
-                      );
-                    })}
-                  </div>
-
-                  {latestCond && (
-                    <div className="inline-flex items-center gap-1">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="icon-xs"
-                        aria-label={`Decrease ${q.category}`}
-                        disabled={latestVal <= STUDY_PARAMETERS.sliderMin}
-                        onClick={() =>
-                          updateScore(q.id, latestCond, latestVal - STUDY_PARAMETERS.sliderStep)
-                        }
-                      >
-                        <Minus size={11} />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="icon-xs"
-                        aria-label={`Increase ${q.category}`}
-                        disabled={latestVal >= STUDY_PARAMETERS.sliderMax}
-                        onClick={() =>
-                          updateScore(q.id, latestCond, latestVal + STUDY_PARAMETERS.sliderStep)
-                        }
-                      >
-                        <Plus size={11} />
-                      </Button>
+                  {sec.isLowerBetter && (
+                    <div className="mt-0.5 text-[11.5px] text-warning">
+                      Note: Scale direction changes here — 0 means none/safe, 10 means extreme/worse. · 주의: 여기서는 낮을수록 좋습니다 (0=부담 없음, 10=매우 높음).
                     </div>
                   )}
                 </div>
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-medium ${
+                    sec.isLowerBetter
+                      ? 'border-warning/40 bg-warning/10 text-warning'
+                      : 'border-success/35 bg-success/10 text-success'
+                  }`}
+                >
+                  <span
+                    className={`size-1.5 rounded-full ${
+                      sec.isLowerBetter ? 'bg-warning' : 'bg-success'
+                    }`}
+                  />
+                  {sec.isLowerBetter
+                    ? 'Lower is better · 낮을수록 좋음'
+                    : 'Higher is better · 높을수록 좋음'}
+                </span>
               </div>
-            );
-          })}
+
+              {sec.questions.map((q) => {
+                const values = completedConditions.map((c) => scores[c]?.[q.id] ?? 5.0);
+                const yOffsets = computeVerticalOffsets(values);
+                const currentIsTouched = Boolean(touchedCurrentMap[q.id]);
+                const latestVal = latestCond ? scores[latestCond]?.[q.id] ?? 5.0 : 5.0;
+
+                return (
+                  <div key={q.id} className="space-y-3 py-5">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <span className="block font-mono text-[10px] uppercase tracking-[0.08em] text-tertiary">
+                          {q.category} · {q.categoryKo}
+                        </span>
+                        <div className="mt-1 text-sm font-medium leading-snug text-foreground">
+                          {q.prompt}
+                        </div>
+                        <div className="mt-0.5 text-[13px] leading-snug text-muted-foreground">
+                          {q.promptKo}
+                        </div>
+                      </div>
+                      {currentIsTouched ? (
+                        <span className="inline-flex shrink-0 items-center gap-1.5 font-mono text-[10.5px] text-success">
+                          <span className="size-1.5 rounded-full bg-success" />
+                          Rated · 완료
+                        </span>
+                      ) : (
+                        <span
+                          className={`shrink-0 rounded-md border px-2 py-0.5 font-mono text-[10px] ${
+                            showUnratedWarning
+                              ? 'border-warning/50 bg-warning/10 text-warning'
+                              : 'border-border bg-popover text-muted-foreground'
+                          }`}
+                        >
+                          Select 0–10 · 점수 선택
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Horizontal 0–10 Multi-Marker Track */}
+                    <div className="px-3 pt-1">
+                      <div
+                        ref={(el) => {
+                          trackRefs.current[q.id] = el;
+                        }}
+                        onPointerDown={(e) => {
+                          if (!latestCond) return;
+                          const clickVal = clientXToValue(q.id, e.clientX);
+                          let targetCond: StudyConditionType = latestCond;
+                          let bestDist = Infinity;
+                          completedConditions.forEach((c) => {
+                            if (c === latestCond && !currentIsTouched) return;
+                            const dist = Math.abs((scores[c]?.[q.id] ?? 5.0) - clickVal);
+                            if (dist <= 0.65 && dist < bestDist) {
+                              bestDist = dist;
+                              targetCond = c;
+                            }
+                          });
+                          startDrag(e, q.id, targetCond);
+                        }}
+                        onPointerMove={(e) => {
+                          const drag = activeDragRef.current;
+                          if (!drag || drag.questionId !== q.id) return;
+                          moveDrag(e, q.id, drag.cond);
+                        }}
+                        onPointerUp={endDrag}
+                        onPointerCancel={endDrag}
+                        className="relative flex h-12 cursor-pointer touch-none items-center select-none"
+                      >
+                        <div
+                          className={`pointer-events-none h-2 w-full rounded-full border ${
+                            !currentIsTouched && showUnratedWarning
+                              ? 'border-warning/50 bg-warning/10'
+                              : 'border-border-strong bg-secondary'
+                          }`}
+                        />
+
+                        {completedConditions.map((cond, idx) => {
+                          const isCurrent = idx === completedConditions.length - 1;
+                          if (isCurrent && !currentIsTouched) {
+                            return null;
+                          }
+                          const val = values[idx];
+                          const pct =
+                            ((val - STUDY_PARAMETERS.sliderMin) /
+                              (STUDY_PARAMETERS.sliderMax - STUDY_PARAMETERS.sliderMin)) *
+                            100;
+                          const badge = BUBBLE_BADGE_STYLES[idx] || BUBBLE_BADGE_STYLES[0];
+                          const isDragging =
+                            activeDrag?.questionId === q.id && activeDrag?.cond === cond;
+                          const isHovered =
+                            hoveredThumb?.questionId === q.id && hoveredThumb?.cond === cond;
+                          const zIndex = isDragging ? 35 : isHovered ? 30 : isCurrent ? 20 : 10 + idx;
+                          const yOffset = yOffsets[idx] || 0;
+
+                          return (
+                            <div
+                              key={cond}
+                              role="slider"
+                              tabIndex={0}
+                              aria-label={`${q.category} rating for ${getDisplayLabel(cond)}`}
+                              aria-valuemin={STUDY_PARAMETERS.sliderMin}
+                              aria-valuemax={STUDY_PARAMETERS.sliderMax}
+                              aria-valuenow={val}
+                              onPointerDown={(e) => startDrag(e, q.id, cond)}
+                              onPointerMove={(e) => moveDrag(e, q.id, cond)}
+                              onPointerUp={endDrag}
+                              onPointerCancel={endDrag}
+                              onMouseEnter={() => setHoveredThumb({ questionId: q.id, cond })}
+                              onMouseLeave={() => setHoveredThumb(null)}
+                              onKeyDown={(e) => handleThumbKeyDown(e, q.id, cond, val)}
+                              onClick={(e) => e.stopPropagation()}
+                              title={`#${idx + 1} ${getDisplayLabel(cond)}: ${val.toFixed(1)} / 10`}
+                              className="absolute top-1/2 flex size-7 touch-none items-center justify-center rounded-full font-mono text-[11px] font-semibold tabular-nums select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                              style={{
+                                left: `${pct}%`,
+                                transform: `translate(-50%, calc(-50% + ${yOffset}px)) scale(${
+                                  isDragging ? 1.12 : isHovered ? 1.06 : 1
+                                })`,
+                                backgroundColor:
+                                  isCurrent || isDragging || isHovered ? badge.solid : '#18181b',
+                                border: `2px solid ${badge.border}`,
+                                color:
+                                  isCurrent || isDragging || isHovered ? '#09090b' : badge.border,
+                                cursor: isDragging ? 'grabbing' : 'grab',
+                                zIndex,
+                                transition: isDragging
+                                  ? 'none'
+                                  : 'transform 0.14s ease, background-color 0.14s ease'
+                              }}
+                            >
+                              #{idx + 1}
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {/* Separate Non-Overlapping Tick Scale */}
+                      <div className="relative h-6 select-none">
+                        {Array.from({ length: 11 }, (_, tick) => (
+                          <button
+                            key={tick}
+                            type="button"
+                            onClick={() => latestCond && updateScore(q.id, latestCond, tick)}
+                            title={latestCond ? `Set ${latestDisplayLabel} to ${tick}` : undefined}
+                            className="absolute top-0 flex -translate-x-1/2 cursor-pointer flex-col items-center px-1"
+                            style={{ left: `${tick * 10}%` }}
+                          >
+                            <span
+                              className="block w-px"
+                              style={{
+                                height: tick % 5 === 0 ? 7 : 4,
+                                backgroundColor:
+                                  tick % 5 === 0 ? 'rgba(255,255,255,0.28)' : 'rgba(255,255,255,0.12)'
+                              }}
+                            />
+                            <span className="mt-1 font-mono text-[10px] tabular-nums text-tertiary hover:text-foreground">
+                              {tick}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Endpoint Labels (EN + KO stacked) */}
+                    <div className="flex justify-between gap-4 text-xs text-muted-foreground">
+                      <div className="flex flex-col">
+                        <span>{q.lowLabel}</span>
+                        <span className="text-[11px] text-tertiary">{q.lowLabelKo}</span>
+                      </div>
+                      <div className="flex flex-col text-right">
+                        <span>{q.highLabel}</span>
+                        <span className="text-[11px] text-tertiary">{q.highLabelKo}</span>
+                      </div>
+                    </div>
+
+                    {/* Live Score & Stepper Row */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                      <div className="flex flex-wrap gap-3 font-mono text-[11px] tabular-nums">
+                        {completedConditions.map((cond, idx) => {
+                          const badge = BUBBLE_BADGE_STYLES[idx] || BUBBLE_BADGE_STYLES[0];
+                          const isCurrent = idx === completedConditions.length - 1;
+                          const curVal = values[idx];
+                          const initVal = initialScoresByCondition[cond]?.[q.id];
+                          const hasPrior = typeof initVal === 'number';
+                          const delta = hasPrior ? Math.round((curVal - initVal) * 10) / 10 : 0;
+
+                          return (
+                            <span key={cond} className="inline-flex items-center gap-1.5">
+                              <span className="font-semibold" style={{ color: badge.border }}>
+                                #{idx + 1} {getDisplayLabel(cond)}:
+                              </span>
+                              <span className="font-semibold text-foreground">
+                                {isCurrent && !currentIsTouched ? '—' : curVal.toFixed(1)}
+                              </span>
+                              {hasPrior && Math.abs(delta) >= 0.1 && (
+                                <span
+                                  className="text-[10px]"
+                                  style={{ color: delta > 0 ? '#34d399' : '#fbbf24' }}
+                                >
+                                  (Δ {delta > 0 ? `+${delta.toFixed(1)}` : delta.toFixed(1)})
+                                </span>
+                              )}
+                            </span>
+                          );
+                        })}
+                      </div>
+
+                      {latestCond && (
+                        <div className="inline-flex items-center gap-1">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="icon-xs"
+                            aria-label={`Decrease ${q.category}`}
+                            disabled={currentIsTouched && latestVal <= STUDY_PARAMETERS.sliderMin}
+                            onClick={() =>
+                              updateScore(
+                                q.id,
+                                latestCond,
+                                currentIsTouched ? latestVal - STUDY_PARAMETERS.sliderStep : 4.5
+                              )
+                            }
+                          >
+                            <Minus size={11} />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="icon-xs"
+                            aria-label={`Increase ${q.category}`}
+                            disabled={currentIsTouched && latestVal >= STUDY_PARAMETERS.sliderMax}
+                            onClick={() =>
+                              updateScore(
+                                q.id,
+                                latestCond,
+                                currentIsTouched ? latestVal + STUDY_PARAMETERS.sliderStep : 5.5
+                              )
+                            }
+                          >
+                            <Plus size={11} />
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ))}
 
           {/* Optional Qualitative Note */}
           <div className="space-y-1.5 py-4">
@@ -593,7 +679,7 @@ export const ProgressiveSurveyModal: React.FC<ProgressiveSurveyModalProps> = ({
               <>
                 <AlertCircle size={14} className="shrink-0 text-warning" />
                 <span className="text-warning">
-                  {applicableQuestions.length - ratedCount} question(s) still at 5.0 — drag sliders, tap Confirm 5.0, or click again to save. (미응답 {applicableQuestions.length - ratedCount}문항 — 슬라이더를 이동하거나 한 번 더 클릭해 저장)
+                  Please rate the remaining {applicableQuestions.length - ratedCount} question(s) by clicking any scale tick. · 남은 {applicableQuestions.length - ratedCount}개 문항의 점수를 선택해 주세요.
                 </span>
               </>
             ) : (
@@ -611,11 +697,7 @@ export const ProgressiveSurveyModal: React.FC<ProgressiveSurveyModalProps> = ({
             className="h-9 px-5 text-sm font-medium"
           >
             <CheckCircle2 size={15} strokeWidth={1.75} />
-            {isSubmitting
-              ? 'Saving... · 저장 중...'
-              : confirmDefaultsArmed && !allRated
-                ? 'Confirm Defaults & Continue · 기본값으로 계속'
-                : 'Save Ratings & Continue · 저장 후 계속'}
+            {isSubmitting ? 'Saving... · 저장 중...' : 'Save Ratings & Continue · 저장 후 계속'}
           </Button>
         </div>
       </motion.div>

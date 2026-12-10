@@ -20,7 +20,6 @@ import {
   Zap,
   Navigation,
   Eye,
-  EyeOff,
   ChevronLeft,
   ChevronRight,
   ArrowLeft,
@@ -733,15 +732,15 @@ export const GameWindow = forwardRef<GameWindowHandle, GameWindowProps>(
                 LKA
               </span>
               {studyTrialProgress && (
-                studyTrialProgress.gazeMuteEnabled ? (
-                  <span className="inline-flex items-center gap-1 rounded border border-success/35 bg-success/10 px-1.5 py-0.5 text-[10px] font-medium text-success">
-                    <Eye size={10} /> GAZE LOCK
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1 rounded border border-border bg-secondary px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-                    <EyeOff size={10} /> {studyTrialProgress.part === 1 ? 'KEYS A/S/D' : 'FIXED 3s'}
-                  </span>
-                )
+                <span className="inline-flex items-center gap-1 rounded border border-border bg-secondary px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                  {studyTrialProgress.part === 1 ? (
+                    <>KEYS W/A/S/D</>
+                  ) : (
+                    <>
+                      <Eye size={10} /> MIRROR GAZE
+                    </>
+                  )}
+                </span>
               )}
             </div>
 

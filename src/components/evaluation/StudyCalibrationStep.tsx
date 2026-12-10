@@ -7,6 +7,7 @@ import {
   STUDY_PARAMETERS
 } from '../../config/studyConfig';
 import {
+  ParticipantProfile,
   StudySessionBundle,
   isValidParticipantId,
   normalizeParticipantId
@@ -33,6 +34,8 @@ interface StudyCalibrationStepProps {
   participantId: string;
   onParticipantIdChange: (raw: string) => void;
   onNormalizeParticipantId: () => void;
+  participantProfile: ParticipantProfile;
+  onParticipantProfileChange: (patch: Partial<ParticipantProfile>) => void;
   existingSession: StudySessionBundle | null;
   onResumeExistingSession: () => void;
   onSuggestNextId: () => void;
@@ -77,6 +80,8 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
   participantId,
   onParticipantIdChange,
   onNormalizeParticipantId,
+  participantProfile,
+  onParticipantProfileChange,
   existingSession,
   onResumeExistingSession,
   onSuggestNextId,
@@ -121,7 +126,14 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
   const normalizedPid = normalizeParticipantId(participantId);
   const pidValid = isValidParticipantId(normalizedPid);
   const showNormalizedHint = pidValid && participantId.trim().toUpperCase() !== normalizedPid;
-  const webcamReady = trackingMode === 'SIMULATION' || (isWebcamRunning && isCalibrated);
+  const profileComplete = Boolean(
+    participantProfile.age_group &&
+      participantProfile.driving_experience &&
+      participantProfile.headphone_type
+  );
+  const allMirrorsVerified = testLeftSeen && testRearSeen && testRightSeen;
+  const webcamReady =
+    trackingMode === 'SIMULATION' || (isWebcamRunning && isCalibrated && allMirrorsVerified);
   const fpsOk = (visionDiag?.fps ?? 0) >= STUDY_PARAMETERS.minRequiredWebcamFps;
   const cloudConfigured = Boolean(STUDY_PARAMETERS.apiBaseUrl);
 
@@ -133,10 +145,15 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
 
   const missingSteps: string[] = [];
   if (!pidValid) missingSteps.push('Participant ID · 참가자 ID');
+  if (!profileComplete) missingSteps.push('Quick profile · 참가자 정보');
   if (!stereoVerified) missingSteps.push('L/R stereo test · 좌우 오디오 확인');
   if (!webcamReady) {
     missingSteps.push(
-      !isWebcamRunning ? 'enable webcam · 웹캠 켜기' : 'center neutral gaze · 정면 시선 보정'
+      !isWebcamRunning
+        ? 'enable webcam · 웹캠 켜기'
+        : !isCalibrated
+          ? 'center neutral gaze · 정면 시선 보정'
+          : 'verify Left/Rear/Right mirrors · 좌/후/우 미러 확인'
     );
   }
 
@@ -223,7 +240,7 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
             </div>
 
             <div className="font-mono text-[11px] tabular-nums text-muted-foreground">
-              Part 1: {part1Order.length}×{STUDY_PARAMETERS.part1TrialsPerCondition} (A/S/D) · Part 2: {part2Order.length}×{STUDY_PARAMETERS.part2TrialsPerCondition} (Gaze) · ~3 min
+              Part 1: {part1Order.length}×{STUDY_PARAMETERS.part1TrialsPerCondition} (W/A/S/D) · Part 2: {part2Order.length}×{STUDY_PARAMETERS.part2TrialsPerCondition} (Gaze) · ~5–6 min
             </div>
           </div>
 
@@ -255,6 +272,120 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
               </div>
             </div>
           )}
+        </div>
+
+        {/* Quick Participant Intake (Demographics & Audio Context) */}
+        <div className="space-y-3 py-4">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-tertiary">
+              00 · Quick Profile · 참가자 기본 정보 (15 sec)
+            </span>
+            {profileComplete && (
+              <span className="inline-flex items-center gap-1 font-mono text-[10.5px] text-success">
+                <span className="size-1.5 rounded-full bg-success" />
+                Complete · 입력 완료
+              </span>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {/* Age Group */}
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-medium text-muted-foreground">Age · 연령대</div>
+              <div className="grid grid-cols-2 gap-1">
+                {(['<20', '20-24', '25-29', '30+'] as const).map((age) => (
+                  <button
+                    key={age}
+                    type="button"
+                    onClick={() => onParticipantProfileChange({ age_group: age })}
+                    className={`h-7 cursor-pointer rounded-md border font-mono text-[11px] transition-colors ${
+                      participantProfile.age_group === age
+                        ? 'border-brand bg-brand-tint font-medium text-foreground'
+                        : 'border-border bg-background/50 text-muted-foreground hover:border-border-strong hover:text-foreground'
+                    }`}
+                  >
+                    {age}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Driving Experience */}
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-medium text-muted-foreground">Driving · 운전 경력</div>
+              <div className="grid grid-cols-2 gap-1">
+                {(
+                  [
+                    { id: 'NONE', label: 'None · 없음' },
+                    { id: 'UNDER_1Y', label: '<1 yr' },
+                    { id: '1_TO_3Y', label: '1–3 yrs' },
+                    { id: 'OVER_3Y', label: '3+ yrs' }
+                  ] as const
+                ).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onParticipantProfileChange({ driving_experience: item.id })}
+                    className={`h-7 cursor-pointer rounded-md border px-1.5 font-mono text-[10.5px] transition-colors ${
+                      participantProfile.driving_experience === item.id
+                        ? 'border-brand bg-brand-tint font-medium text-foreground'
+                        : 'border-border bg-background/50 text-muted-foreground hover:border-border-strong hover:text-foreground'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Audio Hardware */}
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-medium text-muted-foreground">Headphones · 이어폰/헤드폰</div>
+              <div className="grid grid-cols-3 gap-1">
+                {(
+                  [
+                    { id: 'OVER_EAR', label: 'Over-ear' },
+                    { id: 'IN_EAR', label: 'In-ear' },
+                    { id: 'GAMING_OPEN', label: 'Gaming' }
+                  ] as const
+                ).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onParticipantProfileChange({ headphone_type: item.id })}
+                    className={`h-7 cursor-pointer rounded-md border px-1 font-mono text-[10.5px] transition-colors ${
+                      participantProfile.headphone_type === item.id
+                        ? 'border-brand bg-brand-tint font-medium text-foreground'
+                        : 'border-border bg-background/50 text-muted-foreground hover:border-border-strong hover:text-foreground'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* 3D Audio Familiarity */}
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-medium text-muted-foreground">3D Audio Exp · 공간음향 경험</div>
+              <div className="grid grid-cols-5 gap-1">
+                {[1, 2, 3, 4, 5].map((lvl) => (
+                  <button
+                    key={lvl}
+                    type="button"
+                    onClick={() => onParticipantProfileChange({ spatial_audio_familiarity: lvl })}
+                    className={`h-7 cursor-pointer rounded-md border font-mono text-[11px] tabular-nums transition-colors ${
+                      participantProfile.spatial_audio_familiarity === lvl
+                        ? 'border-brand bg-brand-tint font-medium text-foreground'
+                        : 'border-border bg-background/50 text-muted-foreground hover:border-border-strong hover:text-foreground'
+                    }`}
+                  >
+                    {lvl}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
         </div>
 
         {/* 2-Column Audio & Webcam Gaze Calibration */}
@@ -359,14 +490,14 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
                 </Button>
               </div>
               <p className="text-xs leading-relaxed text-muted-foreground">
-                <strong className="font-medium text-foreground">Part 1 (Audio Localization):</strong> Listen on a car-free highway and press{' '}
-                <strong className="font-medium text-foreground">A (Left), S (Rear), D (Right)</strong> or click the mirror.{' '}
-                <strong className="font-medium text-foreground">Part 2 (Gaze Auto-Mute):</strong> Look directly at the matching mirror with your eyes.
+                <strong className="font-medium text-foreground">Part 1 (4-Zone Localization):</strong> Short warm-up, then listen on a car-free highway and press{' '}
+                <strong className="font-medium text-foreground">W (Front), A (Left), S (Rear), D (Right)</strong>.{' '}
+                <strong className="font-medium text-foreground">Part 2 (Mirror Gaze):</strong> Short warm-up, then glance directly at Left, Rear, or Right mirror when an alert sounds.
               </p>
               <p className="text-[11.5px] leading-relaxed text-tertiary">
-                <strong className="font-medium text-muted-foreground">1단계 (오디오 방향 인지):</strong> 차량이 없는 도로에서 소리를 듣고{' '}
-                <strong className="font-medium text-muted-foreground">A(좌)·S(후)·D(우)</strong> 키 또는 미러를 클릭하세요.{' '}
-                <strong className="font-medium text-muted-foreground">2단계 (시선 연동 해제):</strong> 눈으로 해당 미러를 바라보세요.
+                <strong className="font-medium text-muted-foreground">1단계 (4방향 오디오 인지):</strong> 짧은 연습 후 차량 없는 도로에서 소리를 듣고{' '}
+                <strong className="font-medium text-muted-foreground">W(전)·A(좌)·S(후)·D(우)</strong> 키로 응답하세요.{' '}
+                <strong className="font-medium text-muted-foreground">2단계 (미러 시선 확인):</strong> 짧은 연습 후 경보 시 눈으로 해당 미러를 바라보세요.
               </p>
             </div>
           </div>
@@ -521,7 +652,7 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
                         })}
                       </div>
                       <p className="text-[11px] text-tertiary">
-                        Test all 3 mirrors after centering — for <strong className="text-muted-foreground">Rear</strong>, glance slightly up toward the top-center bezel. · 보정 후 좌·상단 중앙(후방)·우 미러를 한 번씩 확인해 보세요.
+                        Required: glance at all 3 mirrors once after centering — for <strong className="text-muted-foreground">Rear</strong>, glance slightly up toward the top-center bezel. · 필수: 보정 후 좌·상단 중앙(후방)·우 미러를 한 번씩 확인해 주세요.
                       </p>
                     </div>
                   )}

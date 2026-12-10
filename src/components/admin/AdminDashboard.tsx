@@ -143,7 +143,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
   const [importedSessions, setImportedSessions] = useState<AdminSessionRecord[]>([]);
   const [includeLocalFallback, setIncludeLocalFallback] = useState(() => loadAllLocalSessions().length > 0);
   const [excludeTestRuns, setExcludeTestRuns] = useState(true);
-  const [cohortFilter, setCohortFilter] = useState<'ALL' | 'V3' | 'V2' | 'V1'>('ALL');
+  const [cohortFilter, setCohortFilter] = useState<'ALL' | 'V4' | 'V3' | 'V2' | 'V1'>('ALL');
   const [datePreset, setDatePreset] = useState<DatePreset>('ALL');
   const [fromDateTime, setFromDateTime] = useState('');
   const [toDateTime, setToDateTime] = useState('');
@@ -325,6 +325,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
     () =>
       mergedAllSessions.filter((s) => {
         if (excludeTestRuns && s.participant_id === 'P_00') return false;
+        if (cohortFilter === 'V4') return s.study_version === 'v4_formal';
         if (cohortFilter === 'V3') return s.study_version === 'v3_split';
         if (cohortFilter === 'V1') return !s.study_version || s.study_version === 'v1';
         if (cohortFilter === 'V2') {
@@ -353,7 +354,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
     const filtered = baseCohortSessions.filter((s) => {
       if (completedOnly) {
         const isDone =
-          s.study_version === 'v3_split'
+          s.study_version === 'v4_formal' || s.study_version === 'v3_split'
             ? Boolean(s.part1_completed && s.part2_completed)
             : s.study_version === 'v2_unified'
               ? Boolean(s.part2_completed)
@@ -573,7 +574,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
   const activeP2Metrics = p2Metrics.filter(
     (m) =>
       m.trialCount > 0 ||
-      m.condition === 'TRADITIONAL_PERSISTENT' ||
+      m.condition === 'SPATIAL_3D_PERSISTENT' ||
       m.condition === 'GAZE_CONTINGENT_3D' ||
       (!hasPart1Data && m.condition === 'STEREO_PERSISTENT')
   );
@@ -652,17 +653,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
         ]
       : [];
 
+    const meanEyesOff = (trials: StudySessionBundle['trials']) =>
+      trials.length ? trials.reduce((a, b) => a + b.eyes_off_road_ms, 0) / trials.length : null;
+
     const spatialPersTests = hasSpatialPers
       ? [
-          computePairedComparison(
-            displaySessions,
-            'First-Glance Accuracy (%)',
-            '1st-Glance %',
-            2,
-            'TRADITIONAL_PERSISTENT',
-            'SPATIAL_3D_PERSISTENT',
-            firstGlanceRatio
-          ),
           computePairedComparison(
             displaySessions,
             'Total Alarm Duration (ms)',
@@ -671,6 +666,42 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
             'SPATIAL_3D_PERSISTENT',
             'GAZE_CONTINGENT_3D',
             meanAlarm
+          ),
+          computePairedComparison(
+            displaySessions,
+            'Wasted Post-Glance Alarm (ms)',
+            'Wasted ms',
+            2,
+            'SPATIAL_3D_PERSISTENT',
+            'GAZE_CONTINGENT_3D',
+            meanWasted
+          ),
+          computePairedComparison(
+            displaySessions,
+            'Mirror Reaction Time (ms)',
+            'Mean RT (ms)',
+            2,
+            'SPATIAL_3D_PERSISTENT',
+            'GAZE_CONTINGENT_3D',
+            meanRt
+          ),
+          computePairedComparison(
+            displaySessions,
+            'Eyes-Off-Road Duration (ms)',
+            'Eyes Off ms',
+            2,
+            'SPATIAL_3D_PERSISTENT',
+            'GAZE_CONTINGENT_3D',
+            meanEyesOff
+          ),
+          computePairedComparison(
+            displaySessions,
+            'First-Glance Accuracy (%)',
+            '1st-Glance %',
+            2,
+            'SPATIAL_3D_PERSISTENT',
+            'GAZE_CONTINGENT_3D',
+            firstGlanceRatio
           )
         ]
       : [];
@@ -771,14 +802,45 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
   const qualitativeNotes = useMemo(() => {
     const entries: Array<{ pid: string; blockKey: string; note: string }> = [];
     displaySessions.forEach((s) => {
-      if (!s.notes) return;
-      Object.entries(s.notes).forEach(([blockKey, note]) => {
-        if (note && note.trim()) {
-          entries.push({ pid: s.participant_id, blockKey, note: note.trim() });
-        }
-      });
+      if (s.notes) {
+        Object.entries(s.notes).forEach(([blockKey, note]) => {
+          if (note && note.trim()) {
+            entries.push({ pid: s.participant_id, blockKey, note: note.trim() });
+          }
+        });
+      }
+      if (s.wrap_up?.overall_comment && s.wrap_up.overall_comment.trim()) {
+        entries.push({
+          pid: s.participant_id,
+          blockKey: 'WRAP_UP',
+          note: s.wrap_up.overall_comment.trim()
+        });
+      }
     });
     return entries;
+  }, [displaySessions]);
+
+  const wrapUpSummary = useMemo(() => {
+    const items = displaySessions
+      .map((s) => s.wrap_up)
+      .filter((w): w is NonNullable<StudySessionBundle['wrap_up']> => Boolean(w));
+    if (items.length === 0) return null;
+    const meanSus =
+      Math.round((items.reduce((a, w) => a + w.sus_equivalent_score, 0) / items.length) * 10) / 10;
+    const meanUmux =
+      Math.round((items.reduce((a, w) => a + w.umux_lite_score, 0) / items.length) * 10) / 10;
+    const camItems = items.filter((w) => w.webcam_reliability > 0);
+    const meanCam =
+      camItems.length > 0
+        ? Math.round((camItems.reduce((a, w) => a + w.webcam_reliability, 0) / camItems.length) * 10) / 10
+        : null;
+    const p1Counts: Record<string, number> = {};
+    const p2Counts: Record<string, number> = {};
+    items.forEach((w) => {
+      p1Counts[w.part1_preferred_condition] = (p1Counts[w.part1_preferred_condition] || 0) + 1;
+      p2Counts[w.part2_preferred_condition] = (p2Counts[w.part2_preferred_condition] || 0) + 1;
+    });
+    return { n: items.length, meanSus, meanUmux, meanCam, p1Counts, p2Counts };
   }, [displaySessions]);
 
   if (!isOpen) return null;
@@ -863,10 +925,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
   const stereoPersM = p2Metrics[1];
   const spatialPersM = p2Metrics[2];
   const gazeM = p2Metrics[3];
-  const alarmSavedMs = tradM.meanAlarmDurationMs - gazeM.meanAlarmDurationMs;
+  const activePersM = spatialPersM.trialCount > 0 ? spatialPersM : tradM;
+  const alarmSavedMs = activePersM.meanAlarmDurationMs - gazeM.meanAlarmDurationMs;
   const alarmSavedPct =
-    tradM.meanAlarmDurationMs > 0
-      ? Math.round((alarmSavedMs / tradM.meanAlarmDurationMs) * 100)
+    activePersM.meanAlarmDurationMs > 0
+      ? Math.round((alarmSavedMs / activePersM.meanAlarmDurationMs) * 100)
       : 0;
 
   const tabs: Array<{ id: typeof activeTab; label: string }> = [
@@ -1033,7 +1096,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
             {(
               [
                 { id: 'ALL' as const, label: 'All' },
-                { id: 'V3' as const, label: 'v3 Formal' },
+                { id: 'V4' as const, label: 'v4 Formal' },
+                { id: 'V3' as const, label: 'v3 Split' },
                 { id: 'V2' as const, label: 'v2 Pilot' },
                 { id: 'V1' as const, label: 'v1 Pilot' }
               ] as const
@@ -1449,19 +1513,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
               </div>
               <div
                 className={`mt-1.5 font-mono text-2xl font-semibold tabular-nums ${
-                  tradM.trialCount > 0 && gazeM.trialCount > 0 && alarmSavedMs < 0
+                  activePersM.trialCount > 0 && gazeM.trialCount > 0 && alarmSavedMs < 0
                     ? 'text-danger'
                     : 'text-success'
                 }`}
               >
-                {tradM.trialCount > 0 && gazeM.trialCount > 0
+                {activePersM.trialCount > 0 && gazeM.trialCount > 0
                   ? alarmSavedMs >= 0
                     ? `-${alarmSavedPct}%`
                     : `+${Math.abs(alarmSavedPct)}%`
                   : '—'}
               </div>
               <div className="mt-1 font-mono text-[11px] text-muted-foreground">
-                {tradM.trialCount > 0 ? `${tradM.meanAlarmDurationMs}ms` : '—'} →{' '}
+                {activePersM.trialCount > 0 ? `${activePersM.meanAlarmDurationMs}ms` : '—'} →{' '}
                 {gazeM.trialCount > 0 ? `${gazeM.meanAlarmDurationMs}ms` : '—'}
               </div>
             </div>
@@ -1941,6 +2005,67 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
                   ))}
                 </div>
 
+                {wrapUpSummary && (
+                  <div className="rounded-[10px] border border-border bg-card p-5">
+                    <div className="mb-3 border-b border-border pb-2.5 font-mono text-[10.5px] uppercase tracking-[0.06em] text-muted-foreground">
+                      End-of-Study Wrap-Up · Forced-Choice &amp; UMUX-Lite (n={wrapUpSummary.n})
+                    </div>
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                      <div className="space-y-1">
+                        <div className="font-mono text-[10px] uppercase text-tertiary">
+                          Mean SUS Equivalent (UMUX-Lite)
+                        </div>
+                        <div className="font-mono text-2xl font-semibold tabular-nums text-success">
+                          {wrapUpSummary.meanSus}
+                          <span className="ml-1 text-xs font-normal text-muted-foreground">/ 100</span>
+                        </div>
+                        <div className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                          UMUX-Lite: {wrapUpSummary.meanUmux} · Cam Rel:{' '}
+                          {wrapUpSummary.meanCam !== null ? `${wrapUpSummary.meanCam}/7` : '—'}
+                        </div>
+                      </div>
+                      <div className="space-y-1.5">
+                        <div className="font-mono text-[10px] uppercase text-tertiary">
+                          Part 1 Preferred Audio
+                        </div>
+                        <div className="space-y-1 font-mono text-xs tabular-nums">
+                          {Object.entries(wrapUpSummary.p1Counts).map(([cond, count]) => (
+                            <div key={cond} className="flex justify-between">
+                              <span className="text-muted-foreground">
+                                {cond === 'NO_PREFERENCE'
+                                  ? 'No Preference'
+                                  : CONDITION_META[cond as StudyConditionType]?.shortLabel || cond}
+                              </span>
+                              <span className="font-semibold text-foreground">
+                                {count}/{wrapUpSummary.n} ({Math.round((count / wrapUpSummary.n) * 100)}%)
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="space-y-1.5">
+                        <div className="font-mono text-[10px] uppercase text-tertiary">
+                          Part 2 Preferred System
+                        </div>
+                        <div className="space-y-1 font-mono text-xs tabular-nums">
+                          {Object.entries(wrapUpSummary.p2Counts).map(([cond, count]) => (
+                            <div key={cond} className="flex justify-between">
+                              <span className="text-muted-foreground">
+                                {cond === 'NO_PREFERENCE'
+                                  ? 'No Preference'
+                                  : CONDITION_META[cond as StudyConditionType]?.shortLabel || cond}
+                              </span>
+                              <span className="font-semibold text-foreground">
+                                {count}/{wrapUpSummary.n} ({Math.round((count / wrapUpSummary.n) * 100)}%)
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
                 {qualitativeNotes.length > 0 && (
                   <div className="rounded-[10px] border border-border bg-card p-5">
                     <div className="mb-3 border-b border-border pb-2.5 font-mono text-[10.5px] uppercase tracking-[0.06em] text-muted-foreground">
@@ -2079,6 +2204,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
                       const p2Blocks = (s.completed_blocks || []).filter((b) => b.startsWith('PART2#')).length;
                       const isUnifiedV2 = s.study_version === 'v2_unified';
                       const isSplitV3 = s.study_version === 'v3_split';
+                      const isFormalV4 = s.study_version === 'v4_formal';
                       const expectedP2 = Math.max(
                         isUnifiedV2 ? 3 : 2,
                         s.part2_condition_order?.length || (isUnifiedV2 ? 3 : 2)
@@ -2096,7 +2222,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
                             <span>{s.participant_id}</span>
                             {s.study_version && (
                               <span className="ml-1.5 rounded border border-border px-1 py-0.5 text-[9px] font-normal text-muted-foreground">
-                                {isSplitV3 ? 'v3' : isUnifiedV2 ? 'v2' : s.study_version}
+                                {isFormalV4 ? 'v4' : isSplitV3 ? 'v3' : isUnifiedV2 ? 'v2' : s.study_version}
                               </span>
                             )}
                           </td>

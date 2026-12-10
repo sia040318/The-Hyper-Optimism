@@ -107,11 +107,15 @@ function summarizeParticipantTrials(
 function buildOverviewSheet(sessions: ExportableSession[]): SheetRows {
   const p1Metrics = PART1_CONDITIONS.map((c) => aggregateByCondition(sessions, 1, c));
   const p2Metrics = PART2_CONDITIONS.map((c) => aggregateByCondition(sessions, 2, c));
+  const spatialPers = p2Metrics[2];
   const trad = p2Metrics[0];
   const gaze = p2Metrics[3];
-  const alarmSavedMs = trad.meanAlarmDurationMs - gaze.meanAlarmDurationMs;
+  const activePers = spatialPers.trialCount > 0 ? spatialPers : trad;
+  const alarmSavedMs = activePers.meanAlarmDurationMs - gaze.meanAlarmDurationMs;
   const alarmSavedPct =
-    trad.meanAlarmDurationMs > 0 ? round1((alarmSavedMs / trad.meanAlarmDurationMs) * 100) : 0;
+    activePers.meanAlarmDurationMs > 0
+      ? round1((alarmSavedMs / activePers.meanAlarmDurationMs) * 100)
+      : 0;
 
   const totalTrials = sessions.reduce((acc, s) => acc + (s.trials?.length || 0), 0);
   const totalSurveys = sessions.reduce((acc, s) => acc + (s.surveys?.length || 0), 0);
@@ -188,7 +192,9 @@ function buildOverviewSheet(sessions: ExportableSession[]): SheetRows {
   });
 
   rows.push([]);
-  rows.push(['ALARM DURATION REDUCTION (TRADITIONAL vs GAZE-CONTINGENT 3D)']);
+  rows.push([
+    `ALARM DURATION REDUCTION (${CONDITION_META[activePers.condition].shortLabel.toUpperCase()} vs GAZE-CONTINGENT 3D)`
+  ]);
   rows.push(['Alarm Duration Saved (ms)', alarmSavedMs]);
   rows.push(['Alarm Duration Saved (%)', alarmSavedPct]);
 
@@ -247,6 +253,18 @@ function buildParticipantSummarySheet(sessions: ExportableSession[]): SheetRows 
       'gaze3d_wasted_ms',
       'gaze3d_confirmed_rt_ms',
       'gaze3d_eyes_off_road_ms',
+      'age_group',
+      'driving_experience',
+      'headphone_type',
+      'spatial_audio_familiarity',
+      'p1_preferred_condition',
+      'p2_preferred_condition',
+      'umux_capabilities',
+      'umux_ease',
+      'umux_lite_score',
+      'sus_equivalent_score',
+      'webcam_reliability',
+      'wrap_up_comment',
       'notes'
     ]
   ];
@@ -318,6 +336,18 @@ function buildParticipantSummarySheet(sessions: ExportableSession[]): SheetRows 
       gaze.meanWastedMs,
       gaze.meanRtMs,
       gaze.meanEyesOffRoadMs,
+      s.participant_profile?.age_group || '',
+      s.participant_profile?.driving_experience || '',
+      s.participant_profile?.headphone_type || '',
+      s.participant_profile?.spatial_audio_familiarity ?? null,
+      s.wrap_up?.part1_preferred_condition || '',
+      s.wrap_up?.part2_preferred_condition || '',
+      s.wrap_up?.umux_capabilities ?? null,
+      s.wrap_up?.umux_ease ?? null,
+      s.wrap_up?.umux_lite_score ?? null,
+      s.wrap_up?.sus_equivalent_score ?? null,
+      s.wrap_up?.webcam_reliability ?? null,
+      s.wrap_up?.overall_comment || '',
       notesText
     ]);
   });
@@ -511,8 +541,55 @@ function buildPairedStatsSheet(sessions: ExportableSession[]): SheetRows {
     trials.length ? trials.reduce((a, b) => a + b.alarm_duration_ms, 0) / trials.length : null;
   const meanWasted = (trials: StudyTrialRecord[]) =>
     trials.length ? trials.reduce((a, b) => a + b.wasted_alarm_ms, 0) / trials.length : null;
+  const meanEyesOff = (trials: StudyTrialRecord[]) =>
+    trials.length ? trials.reduce((a, b) => a + b.eyes_off_road_ms, 0) / trials.length : null;
 
   const comparisons = [
+    computePairedComparison(
+      sessions,
+      'Part 2 Total Alarm Duration (ms)',
+      'Alarm ms',
+      2,
+      'SPATIAL_3D_PERSISTENT',
+      'GAZE_CONTINGENT_3D',
+      meanAlarm
+    ),
+    computePairedComparison(
+      sessions,
+      'Part 2 Wasted Post-Glance Alarm (ms)',
+      'Wasted ms',
+      2,
+      'SPATIAL_3D_PERSISTENT',
+      'GAZE_CONTINGENT_3D',
+      meanWasted
+    ),
+    computePairedComparison(
+      sessions,
+      'Part 2 Mirror Reaction Time (ms)',
+      'Mean RT (ms)',
+      2,
+      'SPATIAL_3D_PERSISTENT',
+      'GAZE_CONTINGENT_3D',
+      meanRt
+    ),
+    computePairedComparison(
+      sessions,
+      'Part 2 Eyes-Off-Road Duration (ms)',
+      'Eyes Off ms',
+      2,
+      'SPATIAL_3D_PERSISTENT',
+      'GAZE_CONTINGENT_3D',
+      meanEyesOff
+    ),
+    computePairedComparison(
+      sessions,
+      'Part 2 First-Glance Accuracy (%)',
+      '1st-Glance %',
+      2,
+      'SPATIAL_3D_PERSISTENT',
+      'GAZE_CONTINGENT_3D',
+      firstGlanceRatio
+    ),
     computePairedComparison(
       sessions,
       'Unified First-Glance Accuracy (%)',

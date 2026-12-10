@@ -16,14 +16,17 @@ import { inBrowserVision } from '../../services/InBrowserVisionService';
 import {
   ScheduledBlockPlan,
   generateBlockSchedule,
+  generatePracticeSchedule,
   getPart1ConditionOrder,
   getPart2ConditionOrder
 } from '../../services/DeterministicStudyDirector';
 import {
+  ParticipantProfile,
   StudyHardwareInfo,
   StudySessionBundle,
   StudySurveyRecord,
   StudyTrialRecord,
+  StudyWrapUpRecord,
   generateSessionId,
   isValidParticipantId,
   loadLocalSession,
@@ -36,6 +39,7 @@ import {
 import { ProgressiveSurveyModal } from './ProgressiveSurveyModal';
 import { StudyCalibrationStep } from './StudyCalibrationStep';
 import { StudyCompleteView } from './StudyCompleteView';
+import { StudyWrapUpModal } from './StudyWrapUpModal';
 import { GazeZone, InBrowserVisionDiagnostics } from '../../types/gaze';
 import { PersistentFeedbackState, StudyTrialProgress } from '../../types/evaluation';
 import { ProxyTarget } from '../../types/threats';
@@ -48,7 +52,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog';
-import { Check, Crosshair, Eye, EyeOff, LogOut, Play, Volume2 } from 'lucide-react';
+import { Check, Crosshair, Eye, LogOut, Play, Volume2 } from 'lucide-react';
 
 export type StudyVisualMode =
   | 'OFF'
@@ -122,13 +126,33 @@ type TrialSubState =
   | 'AWAITING_RESPONSE'
   | 'TRIAL_FEEDBACK';
 
-function getMirrorKeyGaze(key: string): GazeZone | null {
+function getStudyResponseZoneFromKey(key: string, allowFront: boolean): ProxyTarget | null {
+  if (allowFront && (key === 'w' || key === 'W' || key === 'ArrowUp')) return 'FRONT_WINDSHIELD';
   if (key === 'a' || key === 'A' || key === 'ArrowLeft') return 'LEFT_MIRROR';
   if (key === 'd' || key === 'D' || key === 'ArrowRight') return 'RIGHT_MIRROR';
   if (key === 's' || key === 'S' || key === 'ArrowDown') return 'REAR_MIRROR';
-  if (key === '2' || key === '0') return 'CENTER';
   return null;
 }
+
+function getZoneDisplayShort(zone: ProxyTarget): string {
+  switch (zone) {
+    case 'FRONT_WINDSHIELD':
+      return 'Front [W] · 전방';
+    case 'LEFT_MIRROR':
+      return 'Left [A] · 좌측';
+    case 'REAR_MIRROR':
+      return 'Rear [S] · 후방';
+    case 'RIGHT_MIRROR':
+      return 'Right [D] · 우측';
+  }
+}
+
+const DEFAULT_PARTICIPANT_PROFILE: ParticipantProfile = {
+  age_group: '',
+  driving_experience: '',
+  headphone_type: '',
+  spatial_audio_familiarity: 3
+};
 
 export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
   isOpen,
@@ -159,6 +183,9 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
   });
   const [studyPasscode, setStudyPasscode] = useState(
     initialPasscode || STUDY_PARAMETERS.defaultStudyPasscode
+  );
+  const [participantProfile, setParticipantProfile] = useState<ParticipantProfile>(
+    DEFAULT_PARTICIPANT_PROFILE
   );
   const [phase, setPhase] = useState<OrchestratorPhase>('STEP0_GATE');
 
@@ -194,6 +221,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
   const [blockIdx, setBlockIdx] = useState(0);
 
   const [activePlan, setActivePlan] = useState<ScheduledBlockPlan | null>(null);
+  const [isPracticeRun, setIsPracticeRun] = useState(false);
   const [currentTrialIdx, setCurrentTrialIdx] = useState(0);
   const [trialSubState, setTrialSubState] = useState<TrialSubState>('INTER_TRIAL');
   const [showGazeFallbackPrompt, setShowGazeFallbackPrompt] = useState(false);
@@ -201,13 +229,14 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
   const [lastTrialRtMs, setLastTrialRtMs] = useState<number | null>(null);
   const [isExitConfirmOpen, setIsExitConfirmOpen] = useState(false);
   const [persistentFeedback, setPersistentFeedback] = useState<PersistentFeedbackState | null>(null);
-  const [pressHighlightZone, setPressHighlightZone] = useState<GazeZone | null>(null);
+  const [pressHighlightZone, setPressHighlightZone] = useState<ProxyTarget | null>(null);
   const pressHighlightTimerRef = useRef<number | null>(null);
-  const lastProcessedExplicitRef = useRef<{ zone: GazeZone; at: number } | null>(null);
+  const lastProcessedExplicitRef = useRef<{ zone: ProxyTarget; at: number } | null>(null);
   const lastHandledMirrorSeqRef = useRef<number>(0);
 
-  // Progressive Survey State (kept 100% compatible with existing questionnaire schema)
+  // Progressive Survey & End-of-Study Wrap-Up State
   const [surveyModalOpen, setSurveyModalOpen] = useState(false);
+  const [wrapUpModalOpen, setWrapUpModalOpen] = useState(false);
   const [surveyCompletedConds, setSurveyCompletedConds] = useState<StudyConditionType[]>([]);
   const [initialScoresMap, setInitialScoresMap] = useState<Record<string, Record<string, number>>>({});
   const [currentScoresMap, setCurrentScoresMap] = useState<Record<string, Record<string, number>>>({});
@@ -245,6 +274,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
 
   const currentGazeRef = useRef<GazeZone>(currentGaze);
   const activePlanRef = useRef<ScheduledBlockPlan | null>(null);
+  const isPracticeRunRef = useRef<boolean>(false);
   const currentTrialIdxRef = useRef<number>(0);
   const trialSubStateRef = useRef<TrialSubState>('INTER_TRIAL');
   const sessionBundleRef = useRef<StudySessionBundle | null>(null);
@@ -269,6 +299,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
 
   useEffect(() => { currentGazeRef.current = currentGaze; }, [currentGaze]);
   useEffect(() => { activePlanRef.current = activePlan; }, [activePlan]);
+  useEffect(() => { isPracticeRunRef.current = isPracticeRun; }, [isPracticeRun]);
   useEffect(() => { currentTrialIdxRef.current = currentTrialIdx; }, [currentTrialIdx]);
   useEffect(() => { trialSubStateRef.current = trialSubState; }, [trialSubState]);
   useEffect(() => { sessionBundleRef.current = sessionBundle; }, [sessionBundle]);
@@ -285,7 +316,8 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
   const useSimFallback = trackingMode === 'SIMULATION';
   const isRunningOnHighway = phase === 'TRIAL_RUNNING';
   const isPart1ActiveBlock = Boolean(activePlan && activePlan.part === 1);
-  const isHighwayCanvasInteractive = isRunningOnHighway && !surveyModalOpen && !isExitConfirmOpen;
+  const isHighwayCanvasInteractive =
+    isRunningOnHighway && !surveyModalOpen && !wrapUpModalOpen && !isExitConfirmOpen;
 
   // Keep Latin Square orders synced with participantId in Step 0; invalidate prior participant calibration
   useEffect(() => {
@@ -351,7 +383,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
   }, [persistentFeedback, onPersistentFeedbackChange]);
 
   useEffect(() => {
-    if (!isOpen || !isRunningOnHighway || !activePlan || surveyModalOpen) {
+    if (!isOpen || !isRunningOnHighway || !activePlan || surveyModalOpen || wrapUpModalOpen) {
       onStudyTrialProgressChange?.(null);
       onStudyControlsAtBottomChange?.(false);
       return;
@@ -360,9 +392,13 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
       current: currentTrialIdx + 1,
       total: activePlan.trials.length,
       part: activePlan.part,
-      conditionLabel: getBlindedConditionLabel(activePlan.part, activePlan.conditionOrder),
-      conditionLabelKo: getBlindedConditionLabelKo(activePlan.part, activePlan.conditionOrder),
-      gazeMuteEnabled: activePlan.part === 2 && activePlan.condition === 'GAZE_CONTINGENT_3D'
+      conditionLabel: isPracticeRun
+        ? `Part ${activePlan.part} Warm-Up`
+        : getBlindedConditionLabel(activePlan.part, activePlan.conditionOrder),
+      conditionLabelKo: isPracticeRun
+        ? `${activePlan.part}단계 연습`
+        : getBlindedConditionLabelKo(activePlan.part, activePlan.conditionOrder),
+      gazeMuteEnabled: false // Strictly blinded during active trials
     });
     onStudyControlsAtBottomChange?.(
       isPart1ActiveBlock || useSimFallback || showGazeFallbackPrompt || !isWebcamRunning
@@ -371,7 +407,9 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
     isOpen,
     isRunningOnHighway,
     activePlan,
+    isPracticeRun,
     surveyModalOpen,
+    wrapUpModalOpen,
     currentTrialIdx,
     isPart1ActiveBlock,
     useSimFallback,
@@ -404,9 +442,10 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
   // Ambient engine audio ONLY during active highway driving trials
   useEffect(() => {
     if (!isOpen) return;
-    const activeDriving = isRunningOnHighway && !surveyModalOpen && !isExitConfirmOpen;
+    const activeDriving =
+      isRunningOnHighway && !surveyModalOpen && !wrapUpModalOpen && !isExitConfirmOpen;
     audioEngine.setAmbientEnabled(activeDriving);
-  }, [isOpen, isRunningOnHighway, surveyModalOpen, isExitConfirmOpen, audioEngine]);
+  }, [isOpen, isRunningOnHighway, surveyModalOpen, wrapUpModalOpen, isExitConfirmOpen, audioEngine]);
 
   // Detect Audio Output & Video Devices on open
   useEffect(() => {
@@ -636,22 +675,22 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
       });
 
       const isPart1 = plan.part === 1;
-      const isGazeLockBlock = plan.part === 2 && plan.condition === 'GAZE_CONTINGENT_3D';
       const webcamActive = isWebcamRunningRef.current && !useSimFallbackRef.current;
       if (!isPart1 && webcamActive) {
         inBrowserVision.resetStabilizer('CENTER');
       }
 
+      // Strictly neutral banners across Part 2 conditions (zero blinding leak)
       setStatusBanner(
         isPart1
-          ? 'Alert active — press A (Left), S (Rear), D (Right) or click mirror · 경보 발생 — A/S/D 키 또는 미러 클릭'
-          : isGazeLockBlock
-            ? webcamActive
-              ? 'Alert active — look at mirror to lock & silence · 경보 발생 — 미러를 바라보아 해제'
-              : 'Alert active — select matching mirror to silence · 경보 발생 — 해당 미러를 선택해 해제'
-            : webcamActive
-              ? 'Alert active — look at mirror to verify (3s fixed) · 경보 발생 — 미러를 바라보아 확인 (3초 고정)'
-              : 'Alert active — press A/S/D or click mirror (3s fixed) · 경보 발생 — A/S/D 또는 미러 클릭 (3초 고정)'
+          ? isPracticeRunRef.current
+            ? 'Warm-up — press W (Front), A (Left), S (Rear), D (Right) · 연습 — W/A/S/D 키 선택'
+            : 'Alert active — press W (Front), A (Left), S (Rear), D (Right) · 경보 발생 — W/A/S/D 키 선택'
+          : webcamActive
+            ? isPracticeRunRef.current
+              ? 'Warm-up — look at the matching Left, Rear, or Right mirror · 연습 — 해당 미러를 바라보세요'
+              : 'Alert active — look at the matching mirror with your eyes · 경보 발생 — 해당 미러를 눈으로 확인하세요'
+            : 'Alert active — press A (Left), S (Rear), D (Right) or click mirror · 경보 발생 — A/S/D 또는 미러 클릭'
       );
 
       // Fallback unlock only for Part 2 webcam gaze blocks (Part 1 already accepts A/S/D & clicks from 0 ms)
@@ -708,6 +747,9 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
 
       const evalZone =
         trialFirstWrongZoneRef.current ?? (respondedZone !== 'TIMEOUT' ? respondedZone : null);
+      const isFrontBackRev =
+        (trial.targetZone === 'FRONT_WINDSHIELD' && evalZone === 'REAR_MIRROR') ||
+        (trial.targetZone === 'REAR_MIRROR' && evalZone === 'FRONT_WINDSHIELD');
       const isLeftRightRev =
         (trial.targetZone === 'LEFT_MIRROR' && evalZone === 'RIGHT_MIRROR') ||
         (trial.targetZone === 'RIGHT_MIRROR' && evalZone === 'LEFT_MIRROR');
@@ -720,76 +762,106 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
             ? 0.95
             : 1.0;
 
-      const record: StudyTrialRecord = {
-        participant_id: plan.participantId,
-        session_seed: plan.sessionSeed,
-        part: plan.part,
-        condition: plan.condition,
-        condition_order: plan.conditionOrder,
-        trial_index: trial.trialIndex,
-        target_zone: trial.targetZone,
-        threat_azimuth_deg: trial.threatAzimuthDeg,
-        onset_timestamp_ms: trialOnsetWallMsRef.current,
-        first_response_ms: trialFirstRespMsRef.current ?? confirmedRtMs,
-        confirmed_rt_ms: confirmedRtMs,
-        response_zone: respondedZone,
-        is_correct: respondedZone === trial.targetZone,
-        is_front_back_reversal: false,
-        is_left_right_reversal: isLeftRightRev,
-        wrong_attempts_count: trialWrongAttemptsRef.current,
-        alarm_duration_ms: Math.round(alarmDurationMs),
-        wasted_alarm_ms: Math.round(wastedAlarmMs),
-        beep_pulse_count: audioEngine.getBeepPulseCount(),
-        eyes_off_road_ms: Math.round(trialEyesOffRoadMsRef.current),
-        cv_confidence_avg: cvAvg,
-        timestamp_iso: new Date().toISOString()
-      };
-
-      setSessionBundle((prev) => {
-        if (!prev) return prev;
-        const avgFps =
-          sessionFpsCountRef.current > 0
-            ? Math.round(sessionFpsSumRef.current / sessionFpsCountRef.current)
-            : prev.hardware_info.webcam_fps_avg;
-        const avgConf =
-          sessionConfCountRef.current > 0
-            ? Math.round((sessionConfSumRef.current / sessionConfCountRef.current) * 100) / 100
-            : prev.hardware_info.cv_confidence_avg;
-        const updated: StudySessionBundle = {
-          ...prev,
-          hardware_info: {
-            ...prev.hardware_info,
-            webcam_fps_avg: avgFps,
-            cv_confidence_avg: avgConf
-          },
-          trials: [...prev.trials, record]
+      // Practice warm-up trials are NEVER logged to telemetry or AWS
+      if (!isPracticeRunRef.current) {
+        const record: StudyTrialRecord = {
+          participant_id: plan.participantId,
+          session_seed: plan.sessionSeed,
+          part: plan.part,
+          condition: plan.condition,
+          condition_order: plan.conditionOrder,
+          trial_index: trial.trialIndex,
+          target_zone: trial.targetZone,
+          threat_azimuth_deg: trial.threatAzimuthDeg,
+          onset_timestamp_ms: trialOnsetWallMsRef.current,
+          first_response_ms: trialFirstRespMsRef.current ?? confirmedRtMs,
+          confirmed_rt_ms: confirmedRtMs,
+          response_zone: respondedZone,
+          is_correct: respondedZone === trial.targetZone,
+          is_front_back_reversal: isFrontBackRev,
+          is_left_right_reversal: isLeftRightRev,
+          wrong_attempts_count: trialWrongAttemptsRef.current,
+          alarm_duration_ms: Math.round(alarmDurationMs),
+          wasted_alarm_ms: Math.round(wastedAlarmMs),
+          beep_pulse_count: audioEngine.getBeepPulseCount(),
+          eyes_off_road_ms: Math.round(trialEyesOffRoadMsRef.current),
+          cv_confidence_avg: cvAvg,
+          timestamp_iso: new Date().toISOString()
         };
-        saveSessionLocally(updated);
-        sessionBundleRef.current = updated;
-        return updated;
-      });
+
+        setSessionBundle((prev) => {
+          if (!prev) return prev;
+          const avgFps =
+            sessionFpsCountRef.current > 0
+              ? Math.round(sessionFpsSumRef.current / sessionFpsCountRef.current)
+              : prev.hardware_info.webcam_fps_avg;
+          const avgConf =
+            sessionConfCountRef.current > 0
+              ? Math.round((sessionConfSumRef.current / sessionConfCountRef.current) * 100) / 100
+              : prev.hardware_info.cv_confidence_avg;
+          const updated: StudySessionBundle = {
+            ...prev,
+            hardware_info: {
+              ...prev.hardware_info,
+              webcam_fps_avg: avgFps,
+              cv_confidence_avg: avgConf
+            },
+            trials: [...prev.trials, record]
+          };
+          saveSessionLocally(updated);
+          sessionBundleRef.current = updated;
+          return updated;
+        });
+      }
 
       setTrialSubState('TRIAL_FEEDBACK');
       trialSubStateRef.current = 'TRIAL_FEEDBACK';
       setShowGazeFallbackPrompt(false);
       setPersistentFeedback(null);
-      if (respondedZone === 'TIMEOUT') {
+      if (isPracticeRunRef.current) {
+        if (respondedZone === trial.targetZone) {
+          setStatusBanner(
+            `Warm-up correct: ${getZoneDisplayShort(trial.targetZone)} · 연습 정답`
+          );
+        } else {
+          setStatusBanner(
+            `Warm-up cue was ${getZoneDisplayShort(trial.targetZone)} · 연습 정답 방향 안내`
+          );
+        }
+      } else if (respondedZone === 'TIMEOUT') {
         setStatusBanner('Response window elapsed — advancing · 응답 시간 초과 — 다음 시행으로');
       }
       onSimulateGaze('CENTER', true, 0);
 
       scheduleTimeout(() => {
         runTrialRef.current(plan, idx + 1);
-      }, 360);
+      }, isPracticeRunRef.current ? 750 : 360);
     },
     [audioEngine, clearAllTimers, gameWindowRef, onSimulateGaze, scheduleTimeout]
   );
 
   finalizeTrialRef.current = finalizeTrial;
 
+  const startBlockRef = useRef<
+    (
+      targetPart: StudyPartNumber,
+      targetBlockIdx: number,
+      withCountdown?: boolean,
+      overridePart1?: Part1Condition[],
+      overridePart2?: Part2Condition[],
+      overridePid?: string
+    ) => void
+  >(() => {});
+
   const runTrial = useCallback(
     (plan: ScheduledBlockPlan, idx: number) => {
       if (idx >= plan.trials.length) {
+        if (isPracticeRunRef.current) {
+          setIsPracticeRun(false);
+          isPracticeRunRef.current = false;
+          startBlockRef.current(plan.part, 0, true);
+          return;
+        }
         finishBlockAndOpenSurvey(plan);
         return;
       }
@@ -864,6 +936,47 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
     }
   }, [phase, trialSubState, currentGaze, triggerTrialOnset]);
 
+  const startPracticeBlock = (
+    targetPart: StudyPartNumber,
+    overridePid?: string
+  ) => {
+    const pid = overridePid || sessionBundleRef.current?.participant_id || normalizedPid;
+    const plan = generatePracticeSchedule(pid, targetPart);
+    clearAllTimers();
+    trialTokenRef.current += 1;
+    setIsPracticeRun(true);
+    isPracticeRunRef.current = true;
+    setActivePart(targetPart);
+    activePartRef.current = targetPart;
+    setActivePlan(plan);
+    activePlanRef.current = plan;
+    setCurrentTrialIdx(0);
+    currentTrialIdxRef.current = 0;
+    setLastTrialRtMs(null);
+    setPersistentFeedback(null);
+
+    audioEngine.setStudyAudioMode(plan.condition);
+    onStudyVisualModeChange(targetPart === 1 ? 'PART1_BLIND_AUDIO' : 'PART2_MIRROR_HAZARD');
+    gameWindowRef.current?.setStudyAutopilotMode(true, true);
+    gameWindowRef.current?.clearStudyHazards(false);
+    onSimulateGaze('CENTER', true, 0);
+
+    setPhase('TRIAL_RUNNING');
+    phaseRef.current = 'TRIAL_RUNNING';
+    setTrialSubState('BLOCK_COUNTDOWN');
+    trialSubStateRef.current = 'BLOCK_COUNTDOWN';
+    setStatusBanner(
+      targetPart === 1
+        ? 'Part 1 Warm-Up (4 unlogged trials) · 1단계 짧은 연습 (미기록)'
+        : 'Part 2 Warm-Up (3 unlogged gaze trials) · 2단계 시선 연습 (미기록)'
+    );
+    scheduleTimeout(() => {
+      if (phaseRef.current === 'TRIAL_RUNNING') {
+        runTrial(plan, 0);
+      }
+    }, 2200);
+  };
+
   const startBlock = (
     targetPart: StudyPartNumber,
     targetBlockIdx: number,
@@ -881,6 +994,8 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
     const plan = generateBlockSchedule(pid, targetPart, cond, targetBlockIdx + 1);
     clearAllTimers();
     trialTokenRef.current += 1;
+    setIsPracticeRun(false);
+    isPracticeRunRef.current = false;
     setActivePart(targetPart);
     activePartRef.current = targetPart;
     setBlockIdx(targetBlockIdx);
@@ -925,6 +1040,8 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
     }
   };
 
+  startBlockRef.current = startBlock;
+
   // --- INITIALIZE 2-PART SPLIT SESSION (v3_split) ---
   const handleBeginEmpiricalStudy = async () => {
     const cleanPid = normalizeParticipantId(participantId);
@@ -959,11 +1076,12 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
 
     const initialBundle: StudySessionBundle = {
       participant_id: cleanPid,
-      study_version: 'v3_split',
+      study_version: 'v4_formal',
       session_id: generateSessionId(),
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
       hardware_info: hardwareInfo,
+      participant_profile: { ...participantProfile },
       part1_condition_order: p1Ord,
       part2_condition_order: p2Ord,
       part1_completed: false,
@@ -988,7 +1106,8 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
     setCurrentScoresMap({});
     setSyncError(null);
 
-    startBlock(1, 0, true, p1Ord, p2Ord, cleanPid);
+    // Start short 4-trial unlogged Part 1 warm-up before Block 1
+    startPracticeBlock(1, cleanPid);
   };
 
   // --- RESUME EXISTING LOCAL SESSION ---
@@ -1027,7 +1146,9 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
     sessionBundleRef.current = bundle;
 
     const isSplitSession =
-      bundle.study_version === 'v3_split' || (!bundle.part1_completed && p1Ord.length > 0 && bundle.study_version !== 'v2_unified');
+      bundle.study_version === 'v4_formal' ||
+      bundle.study_version === 'v3_split' ||
+      (!bundle.part1_completed && p1Ord.length > 0 && bundle.study_version !== 'v2_unified');
     const nextP1Idx = isSplitSession ? p1Ord.findIndex((c) => !doneBlocks.has(`PART1#${c}`)) : -1;
     const nextP2Idx = p2Ord.findIndex((c) => !doneBlocks.has(`PART2#${c}`));
 
@@ -1061,7 +1182,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
     setPhase('STUDY_COMPLETE');
   };
 
-  const triggerPressHighlight = useCallback((zone: GazeZone) => {
+  const triggerPressHighlight = useCallback((zone: ProxyTarget) => {
     setPressHighlightZone(zone);
     if (pressHighlightTimerRef.current !== null) {
       clearTimeout(pressHighlightTimerRef.current);
@@ -1072,42 +1193,52 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
     }, 180);
   }, []);
 
-  // Unified mirror-response handler for both webcam gaze transitions and explicit key/click inputs
+  // Unified mirror/direction response handler for both webcam gaze transitions and explicit key/click inputs
   const processMirrorResponse = useCallback(
-    (zone: GazeZone, fromExplicitInput: boolean) => {
+    (zone: ProxyTarget | GazeZone, fromExplicitInput: boolean) => {
       if (
         phaseRef.current !== 'TRIAL_RUNNING' ||
         trialSubStateRef.current !== 'AWAITING_RESPONSE' ||
         surveyModalOpen ||
+        wrapUpModalOpen ||
         isExitConfirmOpen
-      ) {
-        return;
-      }
-      if (zone !== 'LEFT_MIRROR' && zone !== 'RIGHT_MIRROR' && zone !== 'REAR_MIRROR') {
-        return;
-      }
-
-      const now = performance.now();
-      if (fromExplicitInput) {
-        lastProcessedExplicitRef.current = { zone, at: now };
-      } else if (
-        lastProcessedExplicitRef.current &&
-        lastProcessedExplicitRef.current.zone === zone &&
-        now - lastProcessedExplicitRef.current.at < 150
       ) {
         return;
       }
 
       const plan = activePlanRef.current;
       if (!plan || trialResolvedRef.current) return;
+      const isPart1 = plan.part === 1;
+
+      const validProxyZone: ProxyTarget | null =
+        zone === 'LEFT_MIRROR' ||
+        zone === 'RIGHT_MIRROR' ||
+        zone === 'REAR_MIRROR' ||
+        (isPart1 && zone === 'FRONT_WINDSHIELD')
+          ? zone
+          : null;
+      if (!validProxyZone) {
+        return;
+      }
+
+      const now = performance.now();
+      if (fromExplicitInput) {
+        lastProcessedExplicitRef.current = { zone: validProxyZone, at: now };
+      } else if (
+        lastProcessedExplicitRef.current &&
+        lastProcessedExplicitRef.current.zone === validProxyZone &&
+        now - lastProcessedExplicitRef.current.at < 150
+      ) {
+        return;
+      }
+
       const trial = plan.trials[currentTrialIdxRef.current];
       if (!trial) return;
 
-      const isPart1 = plan.part === 1;
       const isPersistent = plan.part === 2 && plan.condition !== 'GAZE_CONTINGENT_3D';
       const rawElapsedMs = now - trialOnsetPerfRef.current;
 
-      // Part 1 accepts only explicit A/S/D or click; Part 2 ignores <180ms pre-onset stale webcam frames
+      // Part 1 accepts only explicit W/A/S/D or click; Part 2 ignores <180ms pre-onset stale webcam frames
       if (isPart1 && !fromExplicitInput) return;
       if (!isPart1 && !fromExplicitInput && rawElapsedMs < 180) return;
 
@@ -1117,22 +1248,24 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
       }
 
       if (isPart1) {
-        // Part 1 Symmetric A/S/D Localization: 1-shot lock on first keypress/click, stop audio, advance
+        // Part 1 Symmetric W/A/S/D Localization: 1-shot lock on first keypress/click, stop audio, advance
         if (confirmedRtRef.current !== null) return;
         confirmedRtRef.current = elapsedMs;
         setLastTrialRtMs(elapsedMs);
-        if (zone !== trial.targetZone) {
-          trialFirstWrongZoneRef.current = zone;
+        if (validProxyZone !== trial.targetZone) {
+          trialFirstWrongZoneRef.current = validProxyZone;
           trialWrongAttemptsRef.current = 1;
         }
-        triggerPressHighlight(zone);
+        triggerPressHighlight(validProxyZone);
         clearAllTimers();
         audioEngine.stopStudyTrialAlert();
         audioEngine.playInputAckTick();
+        const feedbackGazeZone: GazeZone =
+          validProxyZone === 'FRONT_WINDSHIELD' ? 'CENTER' : validProxyZone;
         setPersistentFeedback({
-          lastInputZone: zone,
+          lastInputZone: feedbackGazeZone,
           lastInputAt: now,
-          acceptedZone: zone,
+          acceptedZone: feedbackGazeZone,
           acceptedRtMs: elapsedMs,
           alarmEndPerfMs: now + 220,
           alarmRemainingMs: 220,
@@ -1145,19 +1278,22 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
             currentTrialIdxRef.current,
             elapsedMs,
             elapsedMs,
-            zone
+            validProxyZone
           );
         }, 220);
         return;
       }
 
       // Part 2 Closed-Loop Gaze Evaluation (both conditions use symmetric gaze/fallback input)
-      if (zone === trial.targetZone) {
+      if (validProxyZone === trial.targetZone) {
         if (confirmedRtRef.current !== null) return;
         confirmedRtRef.current = elapsedMs;
         setLastTrialRtMs(elapsedMs);
         setShowGazeFallbackPrompt(false);
         clearAllTimers();
+
+        const mirrorGazeZone: GazeZone =
+          validProxyZone === 'FRONT_WINDSHIELD' ? 'CENTER' : validProxyZone;
 
         if (!isPersistent) {
           // GAZE_CONTINGENT_3D: immediately silence alert upon mirror verification
@@ -1165,9 +1301,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
           gameWindowRef.current?.clearStudyHazards(true);
           setTrialSubState('TRIAL_FEEDBACK');
           trialSubStateRef.current = 'TRIAL_FEEDBACK';
-          setStatusBanner(
-            `Gaze verified (${elapsedMs} ms) · Alert silenced / 시선 확인됨 · 경보 종료`
-          );
+          setStatusBanner(`Mirror verified (${elapsedMs} ms) · 시선 확인됨`);
           scheduleTimeout(() => {
             finalizeTrialRef.current(
               plan,
@@ -1178,23 +1312,21 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
             );
           }, 260);
         } else {
-          // TRADITIONAL_PERSISTENT: log check with tactile tick, keep 3.0s fixed alarm sounding
+          // SPATIAL_3D_PERSISTENT (or legacy persistent): log check with tactile tick, keep 3.0s fixed alarm sounding
           audioEngine.playInputAckTick();
           const persistentFloor = STUDY_PARAMETERS.traditionalAlarmMaxDurationMs;
           if (elapsedMs < persistentFloor) {
             const remaining = persistentFloor - elapsedMs;
             setPersistentFeedback({
-              lastInputZone: zone,
+              lastInputZone: mirrorGazeZone,
               lastInputAt: now,
-              acceptedZone: zone,
+              acceptedZone: mirrorGazeZone,
               acceptedRtMs: elapsedMs,
               alarmEndPerfMs: now + remaining,
               alarmRemainingMs: remaining,
               alarmTotalMs: persistentFloor
             });
-            setStatusBanner(
-              `Check logged (${elapsedMs} ms) · 3s fixed alert / 확인 기록됨 · 3초 경보 유지`
-            );
+            setStatusBanner(`Mirror verified (${elapsedMs} ms) · 시선 확인됨`);
             scheduleTimeout(() => {
               finalizeTrialRef.current(
                 plan,
@@ -1206,15 +1338,15 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
             }, remaining);
           } else {
             setPersistentFeedback({
-              lastInputZone: zone,
+              lastInputZone: mirrorGazeZone,
               lastInputAt: now,
-              acceptedZone: zone,
+              acceptedZone: mirrorGazeZone,
               acceptedRtMs: elapsedMs,
               alarmEndPerfMs: now + 260,
               alarmRemainingMs: 260,
               alarmTotalMs: persistentFloor
             });
-            setStatusBanner(`Check logged (${elapsedMs} ms) · Advancing / 확인 기록됨 · 다음 시행으로`);
+            setStatusBanner(`Mirror verified (${elapsedMs} ms) · 시선 확인됨`);
             scheduleTimeout(() => {
               finalizeTrialRef.current(
                 plan,
@@ -1228,7 +1360,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
         }
       } else if (confirmedRtRef.current === null) {
         if (trialFirstWrongZoneRef.current === null) {
-          trialFirstWrongZoneRef.current = zone;
+          trialFirstWrongZoneRef.current = validProxyZone;
         }
         trialWrongAttemptsRef.current += 1;
       }
@@ -1240,6 +1372,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
       isExitConfirmOpen,
       scheduleTimeout,
       surveyModalOpen,
+      wrapUpModalOpen,
       triggerPressHighlight
     ]
   );
@@ -1288,12 +1421,13 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
     return () => window.removeEventListener('keydown', onRecenterKey);
   }, [isOpen, isRunningOnHighway, surveyModalOpen, isExitConfirmOpen, isWebcamRunning, trackingMode, audioEngine, onSimulateGaze]);
 
-  // Part 1: A/S/D always active. Part 2: A/S/D active only in Simulation Mode or after fallback timeout.
+  // Part 1: W/A/S/D always active. Part 2: A/S/D active only in Simulation Mode or after fallback timeout.
   useEffect(() => {
     if (
       phase !== 'TRIAL_RUNNING' ||
       trialSubState !== 'AWAITING_RESPONSE' ||
       surveyModalOpen ||
+      wrapUpModalOpen ||
       isExitConfirmOpen
     ) {
       return;
@@ -1305,11 +1439,13 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
       const isPart1 = Boolean(plan && plan.part === 1);
       if (!isPart1 && !useSimFallback && !showGazeFallbackPrompt && isWebcamRunning) return;
       if (confirmedRtRef.current !== null) return;
-      const gaze = getMirrorKeyGaze(e.key);
-      if (gaze) {
+      const zone = getStudyResponseZoneFromKey(e.key, isPart1);
+      if (zone) {
         e.preventDefault();
-        onSimulateGaze(gaze, true);
-        processMirrorResponse(gaze, true);
+        if (zone !== 'FRONT_WINDSHIELD') {
+          onSimulateGaze(zone, true);
+        }
+        processMirrorResponse(zone, true);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -1318,6 +1454,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
     phase,
     trialSubState,
     surveyModalOpen,
+    wrapUpModalOpen,
     isExitConfirmOpen,
     useSimFallback,
     showGazeFallbackPrompt,
@@ -1455,12 +1592,64 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
       setCurrentScoresMap({});
       setPhase('PART2_TRANSITION');
     } else {
+      // Open blinded End-of-Study Wrap-Up modal BEFORE showing scores & condition debrief
       audioEngine.setStudyAudioMode(null);
       audioEngine.setAmbientEnabled(false);
-      onStudyVisualModeChange('OFF');
-      gameWindowRef.current?.setStudyAutopilotMode(false, false);
-      setPhase('STUDY_COMPLETE');
+      setWrapUpModalOpen(true);
     }
+  };
+
+  const handleWrapUpSubmit = (wrapUpRecord: StudyWrapUpRecord) => {
+    const prevBundle = sessionBundleRef.current;
+    if (prevBundle) {
+      const nextBundle: StudySessionBundle = {
+        ...prevBundle,
+        wrap_up: wrapUpRecord,
+        updated_at: new Date().toISOString(),
+        sync_status: 'PENDING'
+      };
+      setSessionBundle(nextBundle);
+      sessionBundleRef.current = nextBundle;
+      saveSessionLocally(nextBundle);
+
+      setIsSyncing(true);
+      syncFullSessionToCloud(nextBundle, studyPasscode).then((res) => {
+        setIsSyncing(false);
+        if (res.ok) {
+          setSyncError(null);
+          setSessionBundle((b) => {
+            if (!b) return b;
+            const synced: StudySessionBundle = {
+              ...b,
+              sync_status: 'SYNCED',
+              last_sync_error: undefined,
+              last_synced_at: res.lastSyncedAt || new Date().toISOString(),
+              synced_blocks: res.syncedBlocks || b.synced_blocks,
+              s3_key: res.s3Key || b.s3_key
+            };
+            sessionBundleRef.current = synced;
+            return synced;
+          });
+        } else {
+          setSyncError(res.error || 'Cloud sync failed.');
+          setSessionBundle((b) => {
+            if (!b) return b;
+            const fallback: StudySessionBundle = {
+              ...b,
+              sync_status: 'LOCAL_FALLBACK',
+              last_sync_error: res.error
+            };
+            sessionBundleRef.current = fallback;
+            return fallback;
+          });
+        }
+      });
+    }
+
+    setWrapUpModalOpen(false);
+    onStudyVisualModeChange('OFF');
+    gameWindowRef.current?.setStudyAutopilotMode(false, false);
+    setPhase('STUDY_COMPLETE');
   };
 
   // --- PAUSE / EXIT CONFIRMATION HANDLERS ---
@@ -1530,10 +1719,14 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
       sessionBundleRef.current?.participant_id || normalizedPid
     );
     setParticipantId(nextPid);
+    setParticipantProfile(DEFAULT_PARTICIPANT_PROFILE);
     setSessionBundle(null);
     sessionBundleRef.current = null;
     setActivePlan(null);
     activePlanRef.current = null;
+    setIsPracticeRun(false);
+    isPracticeRunRef.current = false;
+    setWrapUpModalOpen(false);
     setActivePart(1);
     activePartRef.current = 1;
     setPart1Order(getPart1ConditionOrder(nextPid));
@@ -1608,12 +1801,20 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
       plan.trials.forEach((t, tIdx) => {
         const isMono = cond === 'MONO_BASELINE';
         const isStereo = cond === 'STEREO_BASELINE';
-        const isOk = isMono ? tIdx % 3 === 0 : isStereo ? tIdx % 3 !== 2 : true;
-        const respZone = isOk
+        const isOk = isMono ? tIdx % 4 === 0 : isStereo ? t.targetZone !== 'FRONT_WINDSHIELD' && t.targetZone !== 'REAR_MIRROR' : true;
+        const respZone: ProxyTarget = isOk
           ? t.targetZone
-          : t.targetZone === 'LEFT_MIRROR'
-            ? 'RIGHT_MIRROR'
-            : 'LEFT_MIRROR';
+          : t.targetZone === 'FRONT_WINDSHIELD'
+            ? 'REAR_MIRROR'
+            : t.targetZone === 'REAR_MIRROR'
+              ? 'FRONT_WINDSHIELD'
+              : t.targetZone === 'LEFT_MIRROR'
+                ? 'RIGHT_MIRROR'
+                : 'LEFT_MIRROR';
+        const isFbRev =
+          !isOk &&
+          ((t.targetZone === 'FRONT_WINDSHIELD' && respZone === 'REAR_MIRROR') ||
+            (t.targetZone === 'REAR_MIRROR' && respZone === 'FRONT_WINDSHIELD'));
         const rt = isMono ? 1640 + tIdx * 40 : isStereo ? 1280 + tIdx * 35 : 940 + tIdx * 28;
         trials.push({
           participant_id: pid,
@@ -1629,8 +1830,8 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
           confirmed_rt_ms: rt,
           response_zone: respZone,
           is_correct: isOk,
-          is_front_back_reversal: false,
-          is_left_right_reversal: !isOk && t.targetZone !== 'REAR_MIRROR' && respZone !== 'REAR_MIRROR',
+          is_front_back_reversal: isFbRev,
+          is_left_right_reversal: !isOk && !isFbRev && (t.targetZone === 'LEFT_MIRROR' || t.targetZone === 'RIGHT_MIRROR'),
           wrong_attempts_count: isOk ? 0 : 1,
           alarm_duration_ms: rt,
           wasted_alarm_ms: 0,
@@ -1672,10 +1873,10 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
       const plan = generateBlockSchedule(pid, 2, cond, cIdx + 1);
       completedBlocks.push(`PART2#${cond}`);
       plan.trials.forEach((t, tIdx) => {
-        const isMono = cond === 'TRADITIONAL_PERSISTENT';
         const isGaze = cond === 'GAZE_CONTINGENT_3D';
-        const rt = isGaze ? 640 + tIdx * 28 : 1320 + tIdx * 45;
-        const wrongAttempts = isMono && tIdx % 2 === 0 ? 1 : 0;
+        const isPersistent = !isGaze;
+        const rt = isGaze ? 640 + tIdx * 28 : 980 + tIdx * 35;
+        const wrongAttempts = isPersistent && tIdx % 3 === 0 ? 1 : 0;
         const alarmDur = isGaze ? rt : STUDY_PARAMETERS.traditionalAlarmMaxDurationMs;
         const wasted = isGaze ? 0 : Math.max(0, alarmDur - rt);
         trials.push({
@@ -1688,7 +1889,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
           target_zone: t.targetZone,
           threat_azimuth_deg: t.threatAzimuthDeg,
           onset_timestamp_ms: Date.now() - 45000 + cIdx * 15000 + tIdx * 2200,
-          first_response_ms: wrongAttempts > 0 ? rt - 520 : rt - 180,
+          first_response_ms: wrongAttempts > 0 ? rt - 420 : rt - 180,
           confirmed_rt_ms: rt,
           response_zone: t.targetZone,
           is_correct: true,
@@ -1698,7 +1899,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
           alarm_duration_ms: alarmDur,
           wasted_alarm_ms: wasted,
           beep_pulse_count: isGaze ? 2 : 9,
-          eyes_off_road_ms: isMono ? 920 : 410,
+          eyes_off_road_ms: isPersistent ? 890 : 410,
           cv_confidence_avg: 0.95,
           timestamp_iso: nowIso
         });
@@ -1729,7 +1930,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
 
     const bundle: StudySessionBundle = {
       participant_id: pid,
-      study_version: 'v3_split',
+      study_version: 'v4_formal',
       session_id: generateSessionId(),
       created_at: nowIso,
       updated_at: nowIso,
@@ -1741,6 +1942,12 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
         input_mode: isWebcamRunning ? 'WEBCAM_MEDIAPIPE' : 'SIMULATION_FALLBACK',
         user_agent: navigator.userAgent
       },
+      participant_profile: {
+        age_group: '20-24',
+        driving_experience: '1_TO_3Y',
+        headphone_type: 'OVER_EAR',
+        spatial_audio_familiarity: 4
+      },
       part1_condition_order: p1Ord,
       part2_condition_order: p2Ord,
       part1_completed: true,
@@ -1749,6 +1956,19 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
       synced_blocks: [],
       trials,
       surveys,
+      wrap_up: {
+        part1_preferred_condition: 'SPATIAL_3D',
+        part1_preferred_label: getBlindedConditionLabel(1, p1Ord.indexOf('SPATIAL_3D') + 1),
+        part2_preferred_condition: 'GAZE_CONTINGENT_3D',
+        part2_preferred_label: getBlindedConditionLabel(2, p2Ord.indexOf('GAZE_CONTINGENT_3D') + 1),
+        umux_capabilities: 6,
+        umux_ease: 6,
+        umux_lite_score: 83.3,
+        sus_equivalent_score: 77.0,
+        webcam_reliability: 6,
+        overall_comment: 'Synthetic v4_formal E2E verification run',
+        timestamp_iso: nowIso
+      },
       sync_status: 'PENDING'
     };
 
@@ -1812,8 +2032,15 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
   if (!isOpen) return null;
 
   const pidValid = isValidParticipantId(normalizedPid);
-  const webcamSetupOk = trackingMode === 'SIMULATION' || (isWebcamRunning && isCalibrated);
-  const canBeginStudy = pidValid && stereoConfirmed && webcamSetupOk;
+  const profileComplete = Boolean(
+    participantProfile.age_group &&
+      participantProfile.driving_experience &&
+      participantProfile.headphone_type
+  );
+  const allMirrorsVerified = testLeftSeen && testRearSeen && testRightSeen;
+  const webcamSetupOk =
+    trackingMode === 'SIMULATION' || (isWebcamRunning && isCalibrated && allMirrorsVerified);
+  const canBeginStudy = pidValid && profileComplete && stereoConfirmed && webcamSetupOk;
   const fpsOk = (visionDiag?.fps ?? 0) >= STUDY_PARAMETERS.minRequiredWebcamFps;
 
   return (
@@ -1830,6 +2057,10 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
           participantId={participantId}
           onParticipantIdChange={(raw) => setParticipantId(raw.toUpperCase())}
           onNormalizeParticipantId={() => setParticipantId((p) => normalizeParticipantId(p))}
+          participantProfile={participantProfile}
+          onParticipantProfileChange={(patch) =>
+            setParticipantProfile((prev) => ({ ...prev, ...patch }))
+          }
           existingSession={existingLocalSession}
           onResumeExistingSession={handleResumeExistingSession}
           onSuggestNextId={() => setParticipantId(suggestNextParticipantId(normalizedPid))}
@@ -1984,13 +2215,14 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
               <span className="font-normal text-muted-foreground">/ 시선 연동 경보 평가</span>
             </h2>
             <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-              Next, experience <strong className="font-medium text-foreground">{part2Order.length} alert systems</strong> ({STUDY_PARAMETERS.part2TrialsPerCondition} trials each) using{' '}
+              Next, after a quick <strong className="font-medium text-foreground">3-trial warm-up</strong>, compare{' '}
+              <strong className="font-medium text-foreground">{part2Order.length} alert systems</strong> ({STUDY_PARAMETERS.part2TrialsPerCondition} trials each) using{' '}
               <strong className="font-medium text-foreground">
                 {isWebcamRunning && !useSimFallback ? 'your eyes (webcam gaze)' : 'mirror selection'}
-              </strong>. One system keeps its alert sounding for 3.0s; the other silences immediately when you check the right mirror.
+              </strong>. Pay attention to how each alert behaves once you check the matching mirror.
             </p>
             <p className="mt-1 text-xs leading-relaxed text-tertiary">
-              다음은 2가지 경보 시스템(각 {STUDY_PARAMETERS.part2TrialsPerCondition}회)을 비교합니다. 한 시스템은 3초간 경보가 유지되고, 다른 시스템은 해당 미러를 바라보면 즉시 경보가 꺼집니다.
+              짧은 3회 시선 연습 후, 2가지 경보 시스템(각 {STUDY_PARAMETERS.part2TrialsPerCondition}회)을 비교합니다. 해당 미러를 눈으로 확인했을 때 각 시스템이 어떻게 반응하는지 주의 깊게 경험해 보세요.
             </p>
           </div>
 
@@ -2019,51 +2251,46 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
             <Button
               type="button"
               variant="default"
-              onClick={() => startBlock(2, 0, true)}
+              onClick={() => startPracticeBlock(2)}
               className="h-9 px-5 text-sm font-medium"
             >
               <Play size={15} strokeWidth={1.75} />
-              Start Part 2 · 2단계 시작
+              Start Part 2 Warm-Up · 2단계 연습 시작
             </Button>
           </div>
         </motion.div>
       )}
 
-      {/* ACTIVE HIGHWAY TRIAL HUD (Hidden whenever survey modal is open) */}
-      {isRunningOnHighway && activePlan && !surveyModalOpen && (
+      {/* ACTIVE HIGHWAY TRIAL HUD (Hidden whenever survey or wrap-up modal is open) */}
+      {isRunningOnHighway && activePlan && !surveyModalOpen && !wrapUpModalOpen && (
         <div className="pointer-events-none fixed inset-0 flex flex-col justify-between px-4 pt-2.5 pb-4">
-          {/* Compact Top Status Bar */}
+          {/* Compact Top Status Bar (Strictly Blinded — Identical Styling Across Part 2 Systems) */}
           <div className="pointer-events-auto relative mx-auto flex max-w-5xl flex-wrap items-center justify-center gap-3 overflow-hidden rounded-lg border border-border-strong bg-card/92 px-3.5 py-1.5 backdrop-blur-md">
             <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums text-muted-foreground">
               <span className="font-semibold text-foreground">{activePlan.participantId}</span>
               <span className="opacity-30">|</span>
               <span className="text-brand">
-                Part {activePlan.part} · {getBlindedConditionLabel(activePlan.part, activePlan.conditionOrder)} ({activePlan.conditionOrder}/
-                {activePlan.part === 1 ? part1Order.length : part2Order.length})
+                {isPracticeRun
+                  ? `Part ${activePlan.part} · Warm-Up (Unlogged)`
+                  : `Part ${activePlan.part} · ${getBlindedConditionLabel(activePlan.part, activePlan.conditionOrder)} (${activePlan.conditionOrder}/${activePlan.part === 1 ? part1Order.length : part2Order.length})`}
               </span>
               {activePlan.part === 1 ? (
                 <span className="inline-flex items-center gap-1 rounded-full border border-border-strong bg-secondary px-2 py-0.5 font-mono text-[10px] font-medium text-foreground">
                   <Volume2 size={11} />
-                  Keys A/S/D · 방향 청취
-                </span>
-              ) : activePlan.condition === 'GAZE_CONTINGENT_3D' ? (
-                <span className="inline-flex items-center gap-1 rounded-full border border-success/40 bg-success/10 px-2 py-0.5 font-mono text-[10px] font-medium text-success">
-                  <Eye size={11} />
-                  {isWebcamRunning && !useSimFallback
-                    ? 'Gaze Lock ON · 시선 즉시 해제'
-                    : 'Auto-Mute ON · 즉시 해제'}
+                  Keys W/A/S/D · 4방향 청취
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1 rounded-full border border-border-strong bg-secondary px-2 py-0.5 font-mono text-[10px] font-medium text-muted-foreground">
-                  <EyeOff size={11} />
+                <span className="inline-flex items-center gap-1 rounded-full border border-border-strong bg-secondary px-2 py-0.5 font-mono text-[10px] font-medium text-foreground">
+                  <Eye size={11} />
                   {isWebcamRunning && !useSimFallback
-                    ? 'Gaze Check · 고정 3초 경보'
-                    : 'Fixed 3s · 고정 3초 경보'}
+                    ? 'Mirror Gaze · 미러 시선 확인'
+                    : 'Mirror Select · 미러 선택'}
                 </span>
               )}
               <span className="opacity-30">|</span>
               <span>
-                Trial · 시행 <strong className="text-foreground">{currentTrialIdx + 1}</strong>/{activePlan.trials.length}
+                {isPracticeRun ? 'Practice · 연습' : 'Trial · 시행'}{' '}
+                <strong className="text-foreground">{currentTrialIdx + 1}</strong>/{activePlan.trials.length}
               </span>
             </div>
 
@@ -2122,64 +2349,55 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
             )}
           </div>
 
-          {/* Centered Block-Start Mode Intro Card */}
+          {/* Centered Block-Start Mode Intro Card (Strictly Blinded & Neutral) */}
           {trialSubState === 'BLOCK_COUNTDOWN' && (
             <div className="pointer-events-none fixed inset-x-0 top-[30%] z-[15] flex justify-center px-4">
               <div className="w-full max-w-md space-y-2.5 rounded-[12px] border border-border-strong bg-card/95 px-5 py-4 text-center backdrop-blur-md">
                 <div className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-muted-foreground">
-                  PART {activePlan.part} · BLOCK {activePlan.conditionOrder}/
-                  {activePlan.part === 1 ? part1Order.length : part2Order.length} ·{' '}
-                  {getBlindedConditionLabel(activePlan.part, activePlan.conditionOrder)} ·{' '}
-                  {getBlindedConditionLabelKo(activePlan.part, activePlan.conditionOrder)}
+                  {isPracticeRun
+                    ? `PART ${activePlan.part} · SHORT WARM-UP · 짧은 연습 (UNLOGGED)`
+                    : `PART ${activePlan.part} · BLOCK ${activePlan.conditionOrder}/${activePlan.part === 1 ? part1Order.length : part2Order.length} · ${getBlindedConditionLabel(activePlan.part, activePlan.conditionOrder)} · ${getBlindedConditionLabelKo(activePlan.part, activePlan.conditionOrder)}`}
                 </div>
 
                 {activePlan.part === 1 ? (
                   <>
                     <div className="inline-flex items-center gap-1.5 rounded-full border border-brand-border bg-brand-tint px-3 py-1 font-mono text-xs font-semibold text-brand">
                       <Volume2 size={13} />
-                      AUDIO LOCALIZATION · KEYS A / S / D
+                      {isPracticeRun
+                        ? 'WARM-UP · KEYS W / A / S / D'
+                        : '4-ZONE AUDIO LOCALIZATION · KEYS W / A / S / D'}
                     </div>
                     <p className="text-xs leading-relaxed text-foreground">
-                      Listen carefully to the alert direction and press <strong className="font-mono">A</strong> (Left), <strong className="font-mono">S</strong> (Rear), or <strong className="font-mono">D</strong> (Right) — or click the mirror.
+                      Listen carefully to the alert direction and press{' '}
+                      <strong className="font-mono">W</strong> (Front),{' '}
+                      <strong className="font-mono">A</strong> (Left),{' '}
+                      <strong className="font-mono">S</strong> (Rear), or{' '}
+                      <strong className="font-mono">D</strong> (Right).
                     </p>
                     <p className="text-[11.5px] leading-relaxed text-muted-foreground">
-                      경보음의 방향을 듣고 <strong className="font-mono text-foreground">A</strong>(좌)·<strong className="font-mono text-foreground">S</strong>(후)·<strong className="font-mono text-foreground">D</strong>(우) 키를 누르거나 미러를 클릭하세요.
-                    </p>
-                  </>
-                ) : activePlan.condition === 'GAZE_CONTINGENT_3D' ? (
-                  <>
-                    <div className="inline-flex items-center gap-1.5 rounded-full border border-success/40 bg-success/10 px-3 py-1 font-mono text-xs font-semibold text-success">
-                      <Eye size={13} />
-                      {isWebcamRunning && !useSimFallback
-                        ? 'GAZE LOCK AUTO-MUTE ON · 시선 잠금 자동 해제'
-                        : 'AUTO-MUTE ON · 즉시 경보 해제'}
-                    </div>
-                    <p className="text-xs leading-relaxed text-foreground">
-                      {isWebcamRunning && !useSimFallback
-                        ? 'Look at the matching mirror with your eyes to lock & silence the alert immediately.'
-                        : 'Press A/S/D or click the matching mirror to silence the alert immediately.'}
-                    </p>
-                    <p className="text-[11.5px] leading-relaxed text-muted-foreground">
-                      {isWebcamRunning && !useSimFallback
-                        ? '경보가 울리면 해당 미러를 눈으로 바라보아 잠금(해제)하면 경보음이 즉시 멈춥니다.'
-                        : '경보가 울리면 A/S/D 키 또는 해당 미러를 클릭해 경보음을 즉시 해제하세요.'}
+                      경보음의 방향을 듣고 <strong className="font-mono text-foreground">W</strong>(전방)·
+                      <strong className="font-mono text-foreground">A</strong>(좌)·
+                      <strong className="font-mono text-foreground">S</strong>(후방)·
+                      <strong className="font-mono text-foreground">D</strong>(우) 키를 누르세요.
                     </p>
                   </>
                 ) : (
                   <>
-                    <div className="inline-flex items-center gap-1.5 rounded-full border border-border-strong bg-secondary px-3 py-1 font-mono text-xs font-semibold text-foreground">
-                      <EyeOff size={13} />
-                      GAZE AUTO-MUTE OFF · 고정 3초 경보
+                    <div className="inline-flex items-center gap-1.5 rounded-full border border-brand-border bg-brand-tint px-3 py-1 font-mono text-xs font-semibold text-brand">
+                      <Eye size={13} />
+                      {isPracticeRun
+                        ? 'MIRROR GAZE WARM-UP · 시선 확인 연습'
+                        : 'CLOSED-LOOP MIRROR EVALUATION · 미러 시선 평가'}
                     </div>
                     <p className="text-xs leading-relaxed text-foreground">
                       {isWebcamRunning && !useSimFallback
-                        ? 'Look at the matching mirror with your eyes — alert stays on for its fixed 3.0s cycle even after you verify.'
-                        : 'Press A/S/D or click a mirror — alert stays on for its fixed 3.0s cycle.'}
+                        ? 'Keep looking forward on the highway. When an alert sounds, glance directly at the Left, Rear, or Right mirror.'
+                        : 'Press A (Left), S (Rear), or D (Right) — or click the matching mirror when an alert sounds.'}
                     </p>
                     <p className="text-[11.5px] leading-relaxed text-muted-foreground">
                       {isWebcamRunning && !useSimFallback
-                        ? '해당 미러를 눈으로 확인하세요 — 확인 후에도 경보음은 3초 동안 유지됩니다.'
-                        : 'A/S/D 키 또는 미러를 클릭해 확인하세요 — 확인 후에도 경보음은 3초 동안 유지됩니다.'}
+                        ? '평소에는 정면을 주시하다가 경보음이 울리면 좌·후·우 해당 미러를 눈으로 확인하세요.'
+                        : '경보음이 울리면 A(좌)·S(후)·D(우) 키 또는 해당 미러를 클릭해 확인하세요.'}
                     </p>
                   </>
                 )}
@@ -2217,24 +2435,32 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
             </div>
           )}
 
-          {/* Mirror Controls (Always active in Part 1, or in Part 2 Simulation / Gaze Fallback timeout) */}
+          {/* Direction / Mirror Controls (Part 1: W/A/S/D; Part 2 Simulation or Gaze Fallback: A/S/D) */}
           {(isPart1ActiveBlock || useSimFallback || showGazeFallbackPrompt || !isWebcamRunning) && (
             <div className="pointer-events-auto mx-auto flex flex-wrap items-center justify-center gap-2 rounded-[10px] border border-border-strong bg-card/92 px-3 py-2 backdrop-blur-md">
               <span className="font-mono text-[11px] text-muted-foreground">
                 {isPart1ActiveBlock
-                  ? 'Select Mirror (Keys A/S/D or Click) · 미러 선택:'
+                  ? 'Select Direction (W/A/S/D) · 방향 선택:'
                   : showGazeFallbackPrompt
                     ? 'Fallback (A/S/D) · 대체 입력:'
                     : 'Mirror Check (A/S/D) · 미러 확인:'}
               </span>
-              {(
-                [
-                  { zone: 'LEFT_MIRROR' as const, label: '[A] Left · 좌' },
-                  { zone: 'REAR_MIRROR' as const, label: '[S] Rear · 후' },
-                  { zone: 'RIGHT_MIRROR' as const, label: '[D] Right · 우' }
-                ] as const
+              {(isPart1ActiveBlock
+                ? ([
+                    { zone: 'FRONT_WINDSHIELD' as ProxyTarget, label: '[W] Front · 전방' },
+                    { zone: 'LEFT_MIRROR' as ProxyTarget, label: '[A] Left · 좌' },
+                    { zone: 'REAR_MIRROR' as ProxyTarget, label: '[S] Rear · 후방' },
+                    { zone: 'RIGHT_MIRROR' as ProxyTarget, label: '[D] Right · 우' }
+                  ] as const)
+                : ([
+                    { zone: 'LEFT_MIRROR' as ProxyTarget, label: '[A] Left · 좌' },
+                    { zone: 'REAR_MIRROR' as ProxyTarget, label: '[S] Rear · 후방' },
+                    { zone: 'RIGHT_MIRROR' as ProxyTarget, label: '[D] Right · 우' }
+                  ] as const)
               ).map((item) => {
-                const isAccepted = persistentFeedback?.acceptedZone === item.zone;
+                const isAccepted =
+                  item.zone !== 'FRONT_WINDSHIELD' &&
+                  persistentFeedback?.acceptedZone === item.zone;
                 const isFlashing = pressHighlightZone === item.zone;
                 return (
                   <Button
@@ -2247,7 +2473,9 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
                       Boolean(persistentFeedback?.acceptedZone)
                     }
                     onClick={() => {
-                      onSimulateGaze(item.zone, true);
+                      if (item.zone !== 'FRONT_WINDSHIELD') {
+                        onSimulateGaze(item.zone, true);
+                      }
                       processMirrorResponse(item.zone, true);
                     }}
                     className={`h-8 font-mono text-xs transition-colors ${
@@ -2316,6 +2544,16 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
         stepContextLabel={`Part ${activePart} · ${activePart === 1 ? 'Audio Profile' : 'Alert System'} ${surveyCompletedConds.length} of ${activePart === 1 ? part1Order.length : part2Order.length}`}
         isSubmitting={false}
         onSubmit={handleSurveySubmit}
+      />
+
+      {/* BLINDED END-OF-STUDY WRAP-UP MODAL (Forced-Choice + UMUX-Lite + Tracker Check) */}
+      <StudyWrapUpModal
+        isOpen={wrapUpModalOpen}
+        part1Order={part1Order}
+        part2Order={part2Order}
+        isWebcamActive={isWebcamRunning && !useSimFallback}
+        isSubmitting={isSyncing}
+        onSubmit={handleWrapUpSubmit}
       />
 
       {/* PAUSE / EXIT CONFIRMATION DIALOG */}

@@ -79,18 +79,28 @@ export const StudyCompleteView: React.FC<StudyCompleteViewProps> = ({
       ? Math.round(part2Trials.reduce((sum, t) => sum + t.wasted_alarm_ms, 0) / totalP2Trials)
       : 0;
 
-  // Alarm savings vs persistent baseline (Mono preferred, fallback Stereo)
+  // Alarm savings vs persistent baseline (3D Persistent preferred in v4_formal, fallback Mono/Stereo)
   const gazeTrials = part2Trials.filter((t) => t.condition === 'GAZE_CONTINGENT_3D');
+  const spatialPersTrials = part2Trials.filter((t) => t.condition === 'SPATIAL_3D_PERSISTENT');
   const monoTrials = part2Trials.filter((t) => t.condition === 'TRADITIONAL_PERSISTENT');
   const stereoTrials = part2Trials.filter((t) => t.condition === 'STEREO_PERSISTENT');
-  const baselineTrials = monoTrials.length > 0 ? monoTrials : stereoTrials;
+  const baselineTrials =
+    spatialPersTrials.length > 0
+      ? spatialPersTrials
+      : monoTrials.length > 0
+        ? monoTrials
+        : stereoTrials;
   const hasAlarmComparison = gazeTrials.length > 0 && baselineTrials.length > 0;
   const gazeAvgDur = hasAlarmComparison
-    ? gazeTrials.reduce((sum, t) => sum + t.alarm_duration_ms, 0) / gazeTrials.length
+    ? Math.round(gazeTrials.reduce((sum, t) => sum + t.alarm_duration_ms, 0) / gazeTrials.length)
     : 0;
   const baselineAvgDur = hasAlarmComparison
-    ? baselineTrials.reduce((sum, t) => sum + t.alarm_duration_ms, 0) / baselineTrials.length
+    ? Math.round(baselineTrials.reduce((sum, t) => sum + t.alarm_duration_ms, 0) / baselineTrials.length)
     : 0;
+  const baselineAvgWasted =
+    baselineTrials.length > 0
+      ? Math.round(baselineTrials.reduce((sum, t) => sum + t.wasted_alarm_ms, 0) / baselineTrials.length)
+      : p2AvgWasted;
   const alarmSavedMs =
     hasAlarmComparison && baselineAvgDur > 0 ? Math.round(baselineAvgDur - gazeAvgDur) : 0;
   const alarmSavedPct =
@@ -192,7 +202,7 @@ export const StudyCompleteView: React.FC<StudyCompleteViewProps> = ({
           <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-tertiary">
-                Part 1 Debrief · Symmetric A/S/D Audio Localization ({part1Trials.length} trials)
+                Part 1 Debrief · Symmetric 4-Zone W/A/S/D Audio Localization ({part1Trials.length} trials)
               </div>
               <div className="font-mono text-[10px] text-tertiary">
                 ✓ Correct · ✕ Wrong / Unanswered
@@ -207,6 +217,7 @@ export const StudyCompleteView: React.FC<StudyCompleteViewProps> = ({
                 const wrongCount = trials.filter(
                   (t) => !t.is_correct && t.response_zone !== 'TIMEOUT'
                 ).length;
+                const fbRevCount = trials.filter((t) => t.is_front_back_reversal).length;
                 const timeoutCount = trials.filter((t) => t.response_zone === 'TIMEOUT').length;
                 const accPct = trials.length ? Math.round((correctCount / trials.length) * 1000) / 10 : 0;
                 const rts = trials
@@ -254,7 +265,7 @@ export const StudyCompleteView: React.FC<StudyCompleteViewProps> = ({
                           {meanRt > 0 && <span className="ml-0.5 text-xs font-normal text-muted-foreground">ms</span>}
                         </div>
                         <div className="font-mono text-[10.5px] tabular-nums text-tertiary">
-                          {wrongCount} wrong · {timeoutCount} unanswered
+                          {wrongCount} wrong · {fbRevCount} F↔R rev · {timeoutCount} T/O
                         </div>
                       </div>
                     </div>
@@ -331,13 +342,13 @@ export const StudyCompleteView: React.FC<StudyCompleteViewProps> = ({
 
               <div className="p-4">
                 <div className="font-mono text-[10px] uppercase tracking-[0.06em] text-muted-foreground">
-                  Mean Alarm Dur · 평균 경보
+                  Gaze vs Persistent · 경보 비교
                 </div>
                 <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-foreground">
-                  {p2AvgAlarm} ms
+                  {hasAlarmComparison ? `${gazeAvgDur} ms` : `${p2AvgAlarm} ms`}
                 </div>
                 <div className="mt-1 font-mono text-[11px] tabular-nums text-tertiary">
-                  Across Part 2 blocks
+                  {hasAlarmComparison ? `vs ${baselineAvgDur} ms persistent` : 'Across Part 2 blocks'}
                 </div>
               </div>
 
@@ -346,10 +357,10 @@ export const StudyCompleteView: React.FC<StudyCompleteViewProps> = ({
                   Wasted Blare · 잔여 경보
                 </div>
                 <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-warning">
-                  {p2AvgWasted} ms
+                  {baselineAvgWasted} ms
                 </div>
                 <div className="mt-1 font-mono text-[11px] tabular-nums text-tertiary">
-                  Post-verification mean
+                  {hasAlarmComparison ? 'Persistent (0 ms in Gaze-3D)' : 'Post-verification mean'}
                 </div>
               </div>
 
@@ -677,6 +688,58 @@ export const StudyCompleteView: React.FC<StudyCompleteViewProps> = ({
                   })}
                 </tbody>
               </table>
+            </div>
+          </div>
+        )}
+
+        {/* End-of-Study Wrap-Up Summary (Forced-Choice & UMUX-Lite / SUS Equivalent) */}
+        {sessionBundle.wrap_up && (
+          <div className="space-y-2">
+            <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-tertiary">
+              Wrap-Up Summary · 최종 선호도 및 사용성 (UMUX-Lite)
+            </div>
+            <div className="grid grid-cols-1 divide-y divide-border overflow-hidden rounded-[10px] border border-border bg-background/50 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+              <div className="p-4">
+                <div className="font-mono text-[10px] uppercase tracking-[0.06em] text-muted-foreground">
+                  Part 1 Choice · 1단계 선호
+                </div>
+                <div className="mt-1 font-mono text-sm font-semibold text-foreground">
+                  {sessionBundle.wrap_up.part1_preferred_condition === 'NO_PREFERENCE'
+                    ? 'No Preference'
+                    : CONDITION_META[sessionBundle.wrap_up.part1_preferred_condition]?.shortLabel ||
+                      sessionBundle.wrap_up.part1_preferred_condition}
+                </div>
+                <div className="mt-0.5 font-mono text-[10.5px] text-tertiary">
+                  Blinded as {sessionBundle.wrap_up.part1_preferred_label}
+                </div>
+              </div>
+              <div className="p-4">
+                <div className="font-mono text-[10px] uppercase tracking-[0.06em] text-muted-foreground">
+                  Part 2 Choice · 2단계 선호
+                </div>
+                <div className="mt-1 font-mono text-sm font-semibold text-foreground">
+                  {sessionBundle.wrap_up.part2_preferred_condition === 'NO_PREFERENCE'
+                    ? 'No Preference'
+                    : CONDITION_META[sessionBundle.wrap_up.part2_preferred_condition]?.shortLabel ||
+                      sessionBundle.wrap_up.part2_preferred_condition}
+                </div>
+                <div className="mt-0.5 font-mono text-[10.5px] text-tertiary">
+                  Blinded as {sessionBundle.wrap_up.part2_preferred_label}
+                </div>
+              </div>
+              <div className="p-4">
+                <div className="font-mono text-[10px] uppercase tracking-[0.06em] text-muted-foreground">
+                  SUS Estimate (UMUX-Lite)
+                </div>
+                <div className="mt-1 font-mono text-xl font-semibold tabular-nums text-success">
+                  {sessionBundle.wrap_up.sus_equivalent_score.toFixed(1)}
+                  <span className="ml-1 text-xs font-normal text-muted-foreground">/ 100</span>
+                </div>
+                <div className="mt-0.5 font-mono text-[10.5px] tabular-nums text-tertiary">
+                  UMUX {sessionBundle.wrap_up.umux_lite_score.toFixed(1)} · Cam Rel{' '}
+                  {sessionBundle.wrap_up.webcam_reliability || '—'}/7
+                </div>
+              </div>
             </div>
           </div>
         )}
