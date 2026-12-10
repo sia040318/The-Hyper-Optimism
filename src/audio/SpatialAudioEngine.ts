@@ -87,6 +87,10 @@ export class SpatialAudioEngine {
     const AudioContextClass =
       window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     this.ctx = new AudioContextClass({ latencyHint: 'interactive' });
+    // Trigger resume synchronously inside the user gesture (required by macOS Safari)
+    if (this.ctx.state === 'suspended') {
+      await this.ctx.resume().catch(() => {});
+    }
 
     // Master Gain
     this.masterGain = this.ctx.createGain();

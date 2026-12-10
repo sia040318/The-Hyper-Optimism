@@ -179,43 +179,71 @@ export class InBrowserVisionService {
   private lastRawZone: GazeZone = 'CENTER';
   private lastFaceDetectedAt = performance.now();
   private lastConfirmedZoneHold: GazeZone = 'CENTER';
+  private lastVideoTimestampMs = 0;
+  private lastError: string | null = null;
+  private activeDelegate: 'GPU' | 'CPU' = 'GPU';
 
   constructor() {}
 
+  public getLastError(): string | null {
+    return this.lastError;
+  }
+
+  public getActiveDelegate(): 'GPU' | 'CPU' {
+    return this.activeDelegate;
+  }
+
   /**
-   * Initialize MediaPipe FaceLandmarker with GPU delegate and WebAssembly
+   * Initialize MediaPipe FaceLandmarker with automatic GPU -> CPU fallback
+   * for macOS Safari, Apple Silicon WebGL quirks, and low-power laptops.
    */
   public async init(): Promise<boolean> {
     if (this.faceLandmarker) return true;
     if (this.isInitializing) return false;
 
     this.isInitializing = true;
+    this.lastError = null;
     try {
       console.log('[InBrowserVision] Loading MediaPipe FilesetResolver...');
       const vision = await FilesetResolver.forVisionTasks(
-        'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm'
+        'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.0.1/wasm'
       );
 
-      console.log('[InBrowserVision] Creating FaceLandmarker instance...');
-      this.faceLandmarker = await FaceLandmarker.createFromOptions(vision, {
-        baseOptions: {
-          modelAssetPath:
-            'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
-          delegate: 'GPU'
-        },
+      const modelAssetPath =
+        'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
+
+      const commonOptions = {
         outputFaceBlendshapes: true,
         outputFacialTransformationMatrixes: true,
-        runningMode: 'VIDEO',
+        runningMode: 'VIDEO' as const,
         numFaces: 1,
         minFaceDetectionConfidence: 0.5,
         minFacePresenceConfidence: 0.5,
         minTrackingConfidence: 0.5
-      });
+      };
 
-      console.log('[InBrowserVision] FaceLandmarker initialized successfully!');
+      try {
+        console.log('[InBrowserVision] Creating FaceLandmarker (GPU)...');
+        this.faceLandmarker = await FaceLandmarker.createFromOptions(vision, {
+          baseOptions: { modelAssetPath, delegate: 'GPU' },
+          ...commonOptions
+        });
+        this.activeDelegate = 'GPU';
+      } catch (gpuErr) {
+        console.warn('[InBrowserVision] GPU delegate failed, falling back to CPU:', gpuErr);
+        this.faceLandmarker = await FaceLandmarker.createFromOptions(vision, {
+          baseOptions: { modelAssetPath, delegate: 'CPU' },
+          ...commonOptions
+        });
+        this.activeDelegate = 'CPU';
+      }
+
+      console.log(`[InBrowserVision] FaceLandmarker initialized (${this.activeDelegate})!`);
       this.isInitializing = false;
       return true;
     } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.lastError = `Face tracker failed to load (${msg}). Try Chrome or switch to Key / Click mode.`;
       console.error('[InBrowserVision] Failed to initialize FaceLandmarker:', err);
       this.isInitializing = false;
       return false;
@@ -308,14 +336,18 @@ export class InBrowserVisionService {
     v.autoplay = true;
     v.playsInline = true;
     v.muted = true;
+    v.setAttribute('playsinline', 'true');
+    v.setAttribute('webkit-playsinline', 'true');
+    v.setAttribute('muted', 'true');
     v.width = 640;
     v.height = 480;
+    // Normal dimensions positioned off-viewport with opacity 1 so Safari never throttles decoding
     v.style.position = 'fixed';
     v.style.top = '0px';
-    v.style.left = '0px';
-    v.style.width = '2px';
-    v.style.height = '2px';
-    v.style.opacity = '0.001';
+    v.style.left = '-9999px';
+    v.style.width = '160px';
+    v.style.height = '120px';
+    v.style.opacity = '1';
     v.style.pointerEvents = 'none';
     v.style.zIndex = '-1';
     document.body.appendChild(v);
@@ -323,21 +355,25 @@ export class InBrowserVisionService {
   }
 
   /**
-   * Start camera and real-time inference loop on a persistent offscreen <video>
+   * Start camera and real-time inference loop on a persistent offscreen <video>.
+   * Requests getUserMedia IMMEDIATELY inside the user gesture (critical for macOS Safari)
+   * while MediaPipe WASM/model loads in parallel.
    */
   public async start(previewElement?: HTMLVideoElement): Promise<boolean> {
     if (this.isRunning && this.stream) {
       return previewElement ? this.attachVideoElement(previewElement) : true;
     }
 
-    const initialized = await this.init();
-    if (!initialized) {
-      console.warn('[InBrowserVision] Cannot start: Landmarker initialization failed.');
+    this.lastError = null;
+    if (!navigator.mediaDevices?.getUserMedia) {
+      this.lastError =
+        'Camera API unavailable (HTTPS required). Please open the HTTPS site in Chrome or Safari.';
       return false;
     }
 
     try {
-      this.stream = await navigator.mediaDevices.getUserMedia({
+      // Request camera immediately within click gesture while initializing MediaPipe in parallel
+      const streamPromise = navigator.mediaDevices.getUserMedia({
         video: {
           width: { ideal: 640 },
           height: { ideal: 480 },
@@ -345,6 +381,17 @@ export class InBrowserVisionService {
         },
         audio: false
       });
+      const initPromise = this.init();
+
+      const stream = await streamPromise;
+      this.stream = stream;
+
+      const initialized = await initPromise;
+      if (!initialized) {
+        console.warn('[InBrowserVision] Cannot start: Landmarker initialization failed.');
+        this.stop();
+        return false;
+      }
 
       this.internalVideoEl = this.createInternalVideoElement();
       this.internalVideoEl.srcObject = this.stream;
@@ -352,11 +399,14 @@ export class InBrowserVisionService {
 
       if (previewElement) {
         this.previewVideoEl = previewElement;
+        previewElement.setAttribute('playsinline', 'true');
+        previewElement.setAttribute('webkit-playsinline', 'true');
         previewElement.srcObject = this.stream;
         previewElement.play().catch(() => {});
       }
 
       this.isRunning = true;
+      this.lastVideoTimestampMs = 0;
       this.lastFaceDetectedAt = performance.now();
       this.stabilizer.reset('CENTER');
       this.fpsLastSample = performance.now();
@@ -364,9 +414,24 @@ export class InBrowserVisionService {
 
       // Start inference render loop
       this.loop();
-      console.log('[InBrowserVision] Camera tracking active at 640x480 (persistent inference video)');
+      console.log(
+        `[InBrowserVision] Camera tracking active (${this.activeDelegate}, persistent inference video)`
+      );
       return true;
     } catch (err) {
+      const name = err instanceof Error ? err.name : '';
+      if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+        this.lastError =
+          'Camera permission blocked. On Mac, enable Camera for Chrome/Safari in System Settings → Privacy & Security → Camera, then reload.';
+      } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+        this.lastError = 'No webcam found on this device. Switch to Key / Click mode above.';
+      } else if (name === 'NotReadableError' || name === 'TrackStartError') {
+        this.lastError =
+          'Webcam is in use by another app (e.g. Zoom/FaceTime/another tab). Close it and retry.';
+      } else {
+        const msg = err instanceof Error ? err.message : String(err);
+        this.lastError = `Webcam failed to start (${msg}). Switch to Key / Click mode above to continue.`;
+      }
       console.error('[InBrowserVision] Error opening webcam stream:', err);
       this.stop();
       return false;
@@ -432,9 +497,11 @@ export class InBrowserVisionService {
     const now = performance.now();
     const startTime = performance.now();
 
-    // Check if persistent internal video is ready for processing
+    // Check if persistent internal video is ready with non-zero dimensions (Safari guard)
     if (
       this.internalVideoEl.readyState >= 2 &&
+      this.internalVideoEl.videoWidth > 0 &&
+      this.internalVideoEl.videoHeight > 0 &&
       !this.internalVideoEl.paused &&
       !this.internalVideoEl.ended
     ) {
@@ -447,7 +514,10 @@ export class InBrowserVisionService {
       }
 
       try {
-        const results = this.faceLandmarker.detectForVideo(this.internalVideoEl, now);
+        // Strictly monotonic integer timestamp required by MediaPipe on Safari (where performance.now is clamped to 1ms)
+        const inferenceTs = Math.max(this.lastVideoTimestampMs + 1, Math.round(now));
+        this.lastVideoTimestampMs = inferenceTs;
+        const results = this.faceLandmarker.detectForVideo(this.internalVideoEl, inferenceTs);
         const latencyMs = Math.round(performance.now() - startTime);
 
         if (results && results.faceLandmarks && results.faceLandmarks.length > 0) {

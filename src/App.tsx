@@ -241,7 +241,11 @@ export const App: React.FC = () => {
   // Global Keyboard Shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.ctrlKey && e.shiftKey && (e.key === 'A' || e.key === 'a')) {
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        e.shiftKey &&
+        (e.code === 'KeyA' || e.key === 'A' || e.key === 'a')
+      ) {
         e.preventDefault();
         setIsAdminOpen((prev) => !prev);
         return;

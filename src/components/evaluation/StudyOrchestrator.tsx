@@ -126,11 +126,28 @@ type TrialSubState =
   | 'AWAITING_RESPONSE'
   | 'TRIAL_FEEDBACK';
 
-function getStudyResponseZoneFromKey(key: string, allowFront: boolean): ProxyTarget | null {
-  if (allowFront && (key === 'w' || key === 'W' || key === 'ArrowUp')) return 'FRONT_WINDSHIELD';
-  if (key === 'a' || key === 'A' || key === 'ArrowLeft') return 'LEFT_MIRROR';
-  if (key === 'd' || key === 'D' || key === 'ArrowRight') return 'RIGHT_MIRROR';
-  if (key === 's' || key === 'S' || key === 'ArrowDown') return 'REAR_MIRROR';
+function getStudyResponseZoneFromKeyEvent(
+  e: KeyboardEvent,
+  allowFront: boolean
+): ProxyTarget | null {
+  const code = e.code;
+  const key = e.key;
+  // Use physical key e.code first so macOS/Windows Korean IME (ㅈ/ㅁ/ㄴ/ㅇ) always works identically to English
+  if (
+    allowFront &&
+    (code === 'KeyW' || code === 'ArrowUp' || key === 'w' || key === 'W' || key === 'ArrowUp' || key === 'ㅈ')
+  ) {
+    return 'FRONT_WINDSHIELD';
+  }
+  if (code === 'KeyA' || code === 'ArrowLeft' || key === 'a' || key === 'A' || key === 'ArrowLeft' || key === 'ㅁ') {
+    return 'LEFT_MIRROR';
+  }
+  if (code === 'KeyD' || code === 'ArrowRight' || key === 'd' || key === 'D' || key === 'ArrowRight' || key === 'ㅇ') {
+    return 'RIGHT_MIRROR';
+  }
+  if (code === 'KeyS' || code === 'ArrowDown' || key === 's' || key === 'S' || key === 'ArrowDown' || key === 'ㄴ') {
+    return 'REAR_MIRROR';
+  }
   return null;
 }
 
@@ -209,6 +226,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
   const [testLeftSeen, setTestLeftSeen] = useState(false);
   const [testRearSeen, setTestRearSeen] = useState(false);
   const [testRightSeen, setTestRightSeen] = useState(false);
+  const [mirrorCheckOverride, setMirrorCheckOverride] = useState(false);
 
   // 2-Part Split Schedule & Block State (v3_split)
   const [activePart, setActivePart] = useState<StudyPartNumber>(1);
@@ -335,6 +353,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
       setTestLeftSeen(false);
       setTestRearSeen(false);
       setTestRightSeen(false);
+      setMirrorCheckOverride(false);
       calibratedForPidRef.current = null;
     }
   }, [normalizedPid, participantId, phase]);
@@ -585,7 +604,10 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
         })
         .catch(() => {});
     } else {
-      setWebcamError('Webcam access denied or unavailable. Switch to Key / Click mode above to continue.');
+      setWebcamError(
+        inBrowserVision.getLastError() ||
+          'Webcam access denied or unavailable. Switch to Key / Click mode above to continue.'
+      );
     }
   };
 
@@ -597,6 +619,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
     setTestLeftSeen(false);
     setTestRearSeen(false);
     setTestRightSeen(false);
+    setMirrorCheckOverride(false);
     audioEngine.ensureReadyWithoutAmbient().then(() => audioEngine.playAcknowledgeEarcon());
   };
 
@@ -612,6 +635,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
         setTestLeftSeen(false);
         setTestRearSeen(false);
         setTestRightSeen(false);
+        setMirrorCheckOverride(false);
         audioEngine.ensureReadyWithoutAmbient().then(() => audioEngine.playAcknowledgeEarcon());
       }
       setIsCalibratingCrosshair(false);
@@ -1409,7 +1433,11 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
     if (!isOpen || !isRunningOnHighway || surveyModalOpen || isExitConfirmOpen) return;
     const onRecenterKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).tagName === 'INPUT') return;
-      if ((e.key === 'r' || e.key === 'R') && isWebcamRunning && trackingMode === 'WEBCAM') {
+      if (
+        (e.code === 'KeyR' || e.key === 'r' || e.key === 'R' || e.key === 'ㄱ') &&
+        isWebcamRunning &&
+        trackingMode === 'WEBCAM'
+      ) {
         e.preventDefault();
         inBrowserVision.calibrateCenter();
         onSimulateGaze('CENTER', true, 0);
@@ -1439,7 +1467,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
       const isPart1 = Boolean(plan && plan.part === 1);
       if (!isPart1 && !useSimFallback && !showGazeFallbackPrompt && isWebcamRunning) return;
       if (confirmedRtRef.current !== null) return;
-      const zone = getStudyResponseZoneFromKey(e.key, isPart1);
+      const zone = getStudyResponseZoneFromKeyEvent(e, isPart1);
       if (zone) {
         e.preventDefault();
         if (zone !== 'FRONT_WINDSHIELD') {
@@ -1741,6 +1769,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
     setTestLeftSeen(false);
     setTestRearSeen(false);
     setTestRightSeen(false);
+    setMirrorCheckOverride(false);
     setLeftEarTested(false);
     setRightEarTested(false);
     setStereoOverride(false);
@@ -2037,7 +2066,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
       participantProfile.driving_experience &&
       participantProfile.headphone_type
   );
-  const allMirrorsVerified = testLeftSeen && testRearSeen && testRightSeen;
+  const allMirrorsVerified = (testLeftSeen && testRearSeen && testRightSeen) || mirrorCheckOverride;
   const webcamSetupOk =
     trackingMode === 'SIMULATION' || (isWebcamRunning && isCalibrated && allMirrorsVerified);
   const canBeginStudy = pidValid && profileComplete && stereoConfirmed && webcamSetupOk;
@@ -2113,6 +2142,8 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
           testLeftSeen={testLeftSeen}
           testRearSeen={testRearSeen}
           testRightSeen={testRightSeen}
+          mirrorCheckOverride={mirrorCheckOverride}
+          onToggleMirrorCheckOverride={setMirrorCheckOverride}
           videoRef={setupVideoRef}
           canvasRef={setupCanvasRef}
           onStartWebcam={handleStartWebcam}

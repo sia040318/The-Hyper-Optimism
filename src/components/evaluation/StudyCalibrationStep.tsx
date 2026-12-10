@@ -65,6 +65,8 @@ interface StudyCalibrationStepProps {
   testLeftSeen: boolean;
   testRearSeen: boolean;
   testRightSeen: boolean;
+  mirrorCheckOverride: boolean;
+  onToggleMirrorCheckOverride: (checked: boolean) => void;
   videoRef: React.RefObject<HTMLVideoElement | null>;
   canvasRef: React.RefObject<HTMLCanvasElement | null>;
   onStartWebcam: () => void;
@@ -111,6 +113,8 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
   testLeftSeen,
   testRearSeen,
   testRightSeen,
+  mirrorCheckOverride,
+  onToggleMirrorCheckOverride,
   videoRef,
   canvasRef,
   onStartWebcam,
@@ -131,7 +135,7 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
       participantProfile.driving_experience &&
       participantProfile.headphone_type
   );
-  const allMirrorsVerified = testLeftSeen && testRearSeen && testRightSeen;
+  const allMirrorsVerified = (testLeftSeen && testRearSeen && testRightSeen) || mirrorCheckOverride;
   const webcamReady =
     trackingMode === 'SIMULATION' || (isWebcamRunning && isCalibrated && allMirrorsVerified);
   const fpsOk = (visionDiag?.fps ?? 0) >= STUDY_PARAMETERS.minRequiredWebcamFps;
@@ -383,6 +387,10 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
                     {lvl}
                   </button>
                 ))}
+              </div>
+              <div className="flex justify-between font-mono text-[9.5px] text-tertiary">
+                <span>1 = None · 없음</span>
+                <span>5 = Frequent · 익숙</span>
               </div>
             </div>
           </div>
@@ -651,9 +659,22 @@ export const StudyCalibrationStep: React.FC<StudyCalibrationStepProps> = ({
                           );
                         })}
                       </div>
-                      <p className="text-[11px] text-tertiary">
-                        Required: glance at all 3 mirrors once after centering — for <strong className="text-muted-foreground">Rear</strong>, glance slightly up toward the top-center bezel. · 필수: 보정 후 좌·상단 중앙(후방)·우 미러를 한 번씩 확인해 주세요.
-                      </p>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-[11px] text-tertiary">
+                          Glance at all 3 mirrors after centering — for <strong className="text-muted-foreground">Rear</strong>, glance slightly up toward the top-center bezel. · 보정 후 좌·상단 중앙(후방)·우 미러를 한 번씩 확인해 주세요.
+                        </p>
+                        {isCalibrated && !(testLeftSeen && testRearSeen && testRightSeen) && (
+                          <button
+                            type="button"
+                            onClick={() => onToggleMirrorCheckOverride(!mirrorCheckOverride)}
+                            className="cursor-pointer font-mono text-[10.5px] text-brand underline-offset-2 hover:underline"
+                          >
+                            {mirrorCheckOverride
+                              ? 'Mirror check skipped (click to undo) · 건너뜀'
+                              : 'Skip mirror check · 미러 확인 건너뛰기'}
+                          </button>
+                        )}
+                      </div>
                     </div>
                   )}
                 </div>
