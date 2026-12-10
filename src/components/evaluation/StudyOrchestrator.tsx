@@ -120,9 +120,9 @@ type TrialSubState =
   | 'TRIAL_FEEDBACK';
 
 function getMirrorKeyGaze(key: string): GazeZone | null {
-  if (key === '1' || key === 'a' || key === 'A' || key === 'ArrowLeft') return 'LEFT_MIRROR';
-  if (key === '3' || key === 'd' || key === 'D' || key === 'ArrowRight') return 'RIGHT_MIRROR';
-  if (key === '4' || key === 's' || key === 'S' || key === 'ArrowDown') return 'REAR_MIRROR';
+  if (key === 'a' || key === 'A' || key === 'ArrowLeft') return 'LEFT_MIRROR';
+  if (key === 'd' || key === 'D' || key === 'ArrowRight') return 'RIGHT_MIRROR';
+  if (key === 's' || key === 'S' || key === 'ArrowDown') return 'REAR_MIRROR';
   if (key === '2' || key === '0') return 'CENTER';
   return null;
 }
@@ -613,9 +613,9 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
       setStatusBanner(
         isGazeLockBlock
           ? webcamActive
-            ? 'Alert active — look at mirror to lock & silence · 경보 발생 — 미러를 바라보아 해제'
+            ? 'Alert active — look at or press matching mirror · 경보 발생 — 해당 미러 응시 또는 입력'
             : 'Alert active — select matching mirror to silence · 경보 발생 — 해당 미러를 선택해 해제'
-          : 'Alert active — check matching mirror (3s fixed) · 경보 발생 — 해당 미러 확인 (3초 고정)'
+          : 'Alert active — first A/S/D input records your answer · 경보 발생 — 첫 A/S/D 입력 기록'
       );
 
       // Symmetric fallback unlock across ALL conditions so webcam misses never trap Mono/Stereo blocks
@@ -1036,6 +1036,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
       if (!trial) return;
 
       const isPersistent = plan.condition !== 'GAZE_CONTINGENT_3D';
+      if (isPersistent && !fromExplicitInput) return;
 
       // Neutral input receipt flash on persistent blocks so any press/click feels responsive
       if (isPersistent && confirmedRtRef.current === null) {
@@ -1080,42 +1081,20 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
               );
             }, 260);
           } else {
-            // Persistent blocks: record RT, emit non-tonal tactile tick, show neutral logged state + 3.0s countdown bar
-            const persistentFloor = STUDY_PARAMETERS.traditionalAlarmMaxDurationMs;
+            // Persistent blocks stop their repeating alert as soon as the correct response is recorded.
             audioEngine.playInputAckTick();
-
-            if (elapsedMs >= persistentFloor) {
-              finalizeTrialRef.current(
-                plan,
-                currentTrialIdxRef.current,
-                elapsedMs,
-                elapsedMs,
-                trial.targetZone
-              );
-            } else {
-              const remaining = persistentFloor - elapsedMs;
-              setPersistentFeedback({
-                lastInputZone: zone,
-                lastInputAt: now,
-                acceptedZone: zone,
-                acceptedRtMs: elapsedMs,
-                alarmEndPerfMs: now + remaining,
-                alarmRemainingMs: remaining,
-                alarmTotalMs: persistentFloor
-              });
-              setStatusBanner(
-                `Check logged (${elapsedMs} ms) · Alert cycle completing / 응답 기록됨 · 경보 종료 대기 중`
-              );
-              scheduleTimeout(() => {
-                finalizeTrialRef.current(
-                  plan,
-                  currentTrialIdxRef.current,
-                  elapsedMs,
-                  persistentFloor,
-                  trial.targetZone
-                );
-              }, remaining);
-            }
+            audioEngine.stopStudyTrialAlert();
+            setLastTrialRtMs(elapsedMs);
+            setStatusBanner(
+              `Correct response (${elapsedMs} ms) · Alert stopped / 정답 기록 · 경보 종료`
+            );
+            finalizeTrialRef.current(
+              plan,
+              currentTrialIdxRef.current,
+              elapsedMs,
+              elapsedMs,
+              trial.targetZone
+            );
           }
         }
       } else if (confirmedRtRef.current === null) {
@@ -1123,6 +1102,22 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
           trialFirstWrongZoneRef.current = zone;
         }
         trialWrongAttemptsRef.current += 1;
+        if (isPersistent && fromExplicitInput) {
+          confirmedRtRef.current = elapsedMs;
+          clearAllTimers();
+          audioEngine.stopStudyTrialAlert();
+          setLastTrialRtMs(elapsedMs);
+          setStatusBanner(
+            `Response recorded (${elapsedMs} ms) · Alert stopped / 응답 기록 · 경보 종료`
+          );
+          finalizeTrialRef.current(
+            plan,
+            currentTrialIdxRef.current,
+            elapsedMs,
+            elapsedMs,
+            zone
+          );
+        }
       }
     },
     [
@@ -1179,7 +1174,7 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
     return () => window.removeEventListener('keydown', onRecenterKey);
   }, [isOpen, isRunningOnHighway, surveyModalOpen, isExitConfirmOpen, isWebcamRunning, trackingMode, audioEngine, onSimulateGaze]);
 
-  // Allow keyboard 1/3/4 (or A/D/S) or mirror clicks when simulation mode or fallback timeout triggers
+  // Accept explicit keyboard responses throughout a trial, including while webcam tracking is active.
   useEffect(() => {
     if (
       phase !== 'TRIAL_RUNNING' ||
@@ -1192,7 +1187,6 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
     const onKey = (e: KeyboardEvent) => {
       if (e.repeat) return;
       if ((e.target as HTMLElement).tagName === 'INPUT') return;
-      if (!useSimFallback && !showGazeFallbackPrompt && isWebcamRunning) return;
       const gaze = getMirrorKeyGaze(e.key);
       if (gaze) {
         e.preventDefault();
@@ -1207,9 +1201,6 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
     trialSubState,
     surveyModalOpen,
     isExitConfirmOpen,
-    useSimFallback,
-    showGazeFallbackPrompt,
-    isWebcamRunning,
     onSimulateGaze,
     processMirrorResponse
   ]);
@@ -1876,14 +1867,10 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
                         : 'AUTO-MUTE ON · 즉시 경보 해제'}
                     </div>
                     <p className="text-xs leading-relaxed text-foreground">
-                      {isWebcamRunning && !useSimFallback
-                        ? 'Look at the matching mirror with your eyes to lock & silence the alert immediately.'
-                        : 'Press 1/4/3 or click the matching mirror to silence the alert immediately.'}
+                      Look at the matching mirror, press A/S/D, or click it to silence the alert immediately.
                     </p>
                     <p className="text-[11.5px] leading-relaxed text-muted-foreground">
-                      {isWebcamRunning && !useSimFallback
-                        ? '경보가 울리면 해당 미러를 눈으로 바라보아 잠금(해제)하면 경보음이 즉시 멈춥니다.'
-                        : '경보가 울리면 1/4/3 키 또는 해당 미러를 클릭해 경보음을 즉시 해제하세요.'}
+                      경보가 울리면 해당 미러를 바라보거나 A/S/D 키를 눌러 응답하세요. 경보음이 즉시 멈춥니다.
                     </p>
                   </>
                 ) : (
@@ -1893,12 +1880,10 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
                       GAZE AUTO-MUTE OFF · 고정 3초 경보
                     </div>
                     <p className="text-xs leading-relaxed text-foreground">
-                      Check the matching mirror (
-                      {isWebcamRunning && !useSimFallback ? 'with your eyes' : 'keys 1/4/3 or click'}
-                      ) — alert stays on for its fixed 3.0s cycle.
+                      Press A/S/D or select a mirror button. Your first answer is recorded, whether correct or incorrect, and stops the alert.
                     </p>
                     <p className="text-[11.5px] leading-relaxed text-muted-foreground">
-                      해당 미러를 확인하세요 — 응답이 기록되어도 경보음은 3초 동안 유지됩니다.
+                      A/S/D 키 또는 미러 버튼을 누르세요. 정답 여부와 관계없이 첫 응답이 기록되고 경보음이 멈춥니다.
                     </p>
                   </>
                 )}
@@ -1937,16 +1922,20 @@ export const StudyOrchestrator: React.FC<StudyOrchestratorProps> = ({
           )}
 
           {/* Mirror Fallback Controls (Simulation Mode or after fallback timeout) */}
-          {(useSimFallback || showGazeFallbackPrompt || !isWebcamRunning) && (
+          {(useSimFallback || showGazeFallbackPrompt || !isWebcamRunning || activePlan.condition !== 'GAZE_CONTINGENT_3D') && (
             <div className="pointer-events-auto mx-auto flex flex-wrap items-center justify-center gap-2 rounded-[10px] border border-border-strong bg-card/92 px-3 py-2 backdrop-blur-md">
               <span className="font-mono text-[11px] text-muted-foreground">
-                {showGazeFallbackPrompt ? 'Fallback · 대체 입력:' : 'Mirror Check · 미러 확인:'}
+                {activePlan.condition !== 'GAZE_CONTINGENT_3D'
+                  ? 'Answer · 응답:'
+                  : showGazeFallbackPrompt
+                    ? 'Fallback · 대체 입력:'
+                    : 'Mirror Check · 미러 확인:'}
               </span>
               {(
                 [
-                  { zone: 'LEFT_MIRROR' as const, label: '[1] Left · 좌' },
-                  { zone: 'REAR_MIRROR' as const, label: '[4] Rear · 후' },
-                  { zone: 'RIGHT_MIRROR' as const, label: '[3] Right · 우' }
+                  { zone: 'LEFT_MIRROR' as const, label: '[A] Left · 좌' },
+                  { zone: 'REAR_MIRROR' as const, label: '[S] Rear · 후' },
+                  { zone: 'RIGHT_MIRROR' as const, label: '[D] Right · 우' }
                 ] as const
               ).map((item) => {
                 const isAccepted = persistentFeedback?.acceptedZone === item.zone;
